@@ -1,0 +1,25 @@
+services:
+  game-search:
+    build: .
+    image: game-search:latest
+    container_name: game-search
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env
+    volumes:
+      # 시놀로지 공유폴더 경로 (DB가 여기 저장됨, 백업 대상)
+      - ./data:/app/data
+    # 시놀로지에서 볼륨 권한 문제 시: NAS 사용자 UID:GID 로 바꾸세요 (예: "1026:100")
+    # user: "1026:100"
+
+  # DuckDNS IP 자동 갱신 (공유기 공인 IP가 바뀌어도 도메인 유지)
+  duckdns:
+    image: lscr.io/linuxserver/duckdns:latest
+    container_name: duckdns
+    restart: unless-stopped
+    environment:
+      - SUBDOMAINS=${DUCKDNS_SUBDOMAIN}
+      - TOKEN=${DUCKDNS_TOKEN}
+      - TZ=Asia/Seoul
+      - LOG_FILE=false

@@ -1,0 +1,116 @@
+import "server-only";
+import {
+  exchangeAccessCodeForAuthTokens,
+  exchangeNpssoForAccessCode,
+  exchangeRefreshTokenForAuthTokens,
+  getProfileFromAccountId,
+  getPurchasedGames,
+  getUserPlayedGames,
+} from "psn-api";
+import { normalizeTitle } from "../db";
+import { PlatformError, type FetchedGame, type LinkResult, type SyncResult } from "./common";
+
+type Creds = { refreshToken: string; refreshExpiresAt: number };
+type Auth = { accessToken: string };
+
+function toCreds(t: { refreshToken: string; refreshTokenExpiresIn: number }): Creds {
+  return { refreshToken: t.refreshToken, refreshExpiresAt: Date.now() + t.refreshTokenExpiresIn * 1000 };
+}
+
+/** "PT12H3M4S" → 분 */
+function parseDuration(d?: string): number | null {
+  const m = d?.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/);
+  if (!m) return null;
+  return Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) + Math.round(Number(m[3] ?? 0) / 60);
+}
+
+export async function link(input: { npsso: string }): Promise<LinkResult> {
+  // 사용자가 {"npsso":"..."} JSON 전체를 붙여넣어도 허용
+  const raw = (input.npsso ?? "").trim();
+  const npsso = raw.match(/"npsso"\s*:\s*"([^"]+)"/)?.[1] ?? raw;
+  if (!/^[A-Za-z0-9]{40,100}$/.test(npsso)) throw new PlatformError("npsso 값 형식이 올바르지 않습니다 (64자리 문자열).");
+
+  let tokens;
+  try {
+    const code = await exchangeNpssoForAccessCode(npsso);
+    tokens = await exchangeAccessCodeForAuthTokens(code);
+  } catch {
+    throw new PlatformError("PSN 인증에 실패했습니다. npsso 값을 다시 복사해주세요 (로그아웃하면 무효화돼요).");
+  }
+  if (!tokens?.accessToken) throw new PlatformError("PSN 인증에 실패했습니다.");
+
+  let onlineId: string | null = null;
+  try {
+    const p = (await getProfileFromAccountId(tokens, "me")) as { onlineId?: string };
+    onlineId = p.onlineId ?? null;
+  } catch {}
+
+  return { externalId: onlineId, displayName: onlineId ?? "PlayStation", credentials: toCreds(tokens) };
+}
+
+type PlayedTitle = {
+  titleId: string;
+  name: string;
+  localizedName?: string;
+  imageUrl?: string;
+  localizedImageUrl?: string;
+  category?: string;
+  playDuration?: string;
+  lastPlayedDateTime?: string;
+};
+type PurchasedGame = { titleId: string; name: string; image?: { url?: string }; isActive?: boolean };
+
+export async function sync(creds: Creds | null): Promise<SyncResult> {
+  if (!creds?.refreshToken) throw new PlatformError("PSN 계정을 다시 연결해주세요.");
+  let tokens;
+  try {
+    tokens = await exchangeRefreshTokenForAuthTokens(creds.refreshToken);
+  } catch {
+    tokens = null;
+  }
+  if (!tokens?.accessToken) throw new PlatformError("PSN 로그인이 만료되었습니다. npsso로 다시 연결해주세요.");
+  const auth: Auth = tokens;
+
+  const byTitle = new Map<string, FetchedGame>();
+
+  // 1) 플레이 기록 (디스크 게임 포함, 플레이 시간 있음)
+  for (let offset = 0, page = 0; page < 20; page++) {
+    const r = (await getUserPlayedGames(auth as never, "me", { limit: 200, offset })) as {
+      titles?: PlayedTitle[];
+      nextOffset?: number;
+      totalItemCount?: number;
+    };
+    for (const t of r.titles ?? []) {
+      const title = t.localizedName || t.name;
+      if (!title) continue;
+      byTitle.set(normalizeTitle(title), {
+        externalId: t.titleId,
+        title,
+        imageUrl: t.localizedImageUrl || t.imageUrl || null,
+        playtimeMinutes: parseDuration(t.playDuration),
+        lastPlayedAt: t.lastPlayedDateTime ? Date.parse(t.lastPlayedDateTime) : null,
+      });
+    }
+    if (!r.nextOffset || !r.titles?.length) break;
+    offset = r.nextOffset;
+  }
+
+  // 2) 스토어 구매 목록 (아직 안 해본 디지털 구매 게임). 실패해도 플레이 기록만으로 진행
+  try {
+    for (let start = 0, page = 0; page < 20; page++) {
+      const r = (await getPurchasedGames(auth as never, { size: 100, start })) as {
+        data: { purchasedTitlesRetrieve: { games: PurchasedGame[]; pageInfo?: { totalCount?: number } } };
+      };
+      const games = r.data.purchasedTitlesRetrieve.games ?? [];
+      for (const g of games) {
+        if (!g.name || g.isActive === false) continue;
+        const key = normalizeTitle(g.name);
+        if (!byTitle.has(key)) byTitle.set(key, { externalId: g.titleId, title: g.name, imageUrl: g.image?.url ?? null });
+      }
+      start += games.length;
+      if (games.length < 100) break;
+    }
+  } catch {}
+
+  return { games: [...byTitle.values()], credentials: toCreds(tokens) };
+}

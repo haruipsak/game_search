@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+import { getDb } from "@/lib/db";
+import { hashPassword, verifyPassword } from "@/lib/crypto";
+import { createSession, destroySession, HttpError } from "@/lib/auth";
+import { handle, readJson } from "@/lib/api";
+
+type Body = {
+  action: "login" | "register" | "logout";
+  username?: string;
+  password?: string;
+  displayName?: string;
+  inviteCode?: string;
+};
+
+// 간단한 로그인 시도 제한 (IP+아이디 기준, 메모리)
+const attempts = new Map<string, { n: number; until: number }>();
+
+export const POST = handle(async (req: Request) => {
+  const body = await readJson<Body>(req);
+  const db = getDb();
+
+  if (body.action === "logout") {
+    await destroySession();
+    return NextResponse.json({ ok: true });
+  }
+
+  const username = (body.username ?? "").trim();
+  const password = body.password ?? "";
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) throw new HttpError(400, "아이디는 영문/숫자/_ 3~20자입니다.");
+  if (password.length < 8) throw new HttpError(400, "비밀번호는 8자 이상이어야 합니다.");
+
+  if (body.action === "register") {
+    const userCount = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
+    const invite = process.env.INVITE_CODE;
+    // 첫 가입자는 관리자가 되며 초대코드 없이 가입 가능
+    if (userCount > 0 && (!invite || body.inviteCode !== invite)) throw new HttpError(403, "초대코드가 올바르지 않습니다.");
+    if (db.prepare("SELECT 1 FROM users WHERE username = ?").get(username)) throw new HttpError(409, "이미 사용 중인 아이디입니다.");
+    const displayName = (body.displayName ?? "").trim().slice(0, 30) || username;
+    const r = db
+      .prepare("INSERT INTO users(username, display_name, password_hash, is_admin, created_at) VALUES(?, ?, ?, ?, ?)")
+      .run(username, displayName, hashPassword(password), userCount === 0 ? 1 : 0, Date.now());
+    await createSession(Number(r.lastInsertRowid));
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "login") {
+    const key = `${req.headers.get("x-forwarded-for") ?? ""}|${username.toLowerCase()}`;
+    const a = attempts.get(key);
+    if (a && a.n >= 5 && a.until > Date.now()) throw new HttpError(429, "로그인 시도가 너무 많습니다. 10분 후 다시 시도하세요.");
+    const user = db.prepare("SELECT id, password_hash FROM users WHERE username = ?").get(username) as
+      | { id: number; password_hash: string }
+      | undefined;
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      const n = a && a.until > Date.now() ? a.n + 1 : 1;
+      attempts.set(key, { n, until: Date.now() + 10 * 60_000 });
+      throw new HttpError(401, "아이디 또는 비밀번호가 올바르지 않습니다.");
+    }
+    attempts.delete(key);
+    await createSession(user.id);
+    return NextResponse.json({ ok: true });
+  }
+
+  throw new HttpError(400, "알 수 없는 요청입니다.");
+});
