@@ -126,7 +126,7 @@ export default function ProfileForm({
       {pickingEmoji && (
         <EmojiPicker
           busy={busy}
-          onPick={(emoji, color) => uploadAvatar(() => emojiAvatar(emoji, color), "이모지로 바꾸지 못했어요. 다시 시도해 주세요.")}
+          onPick={(art, color) => uploadAvatar(() => emojiAvatar(art, color), "이모지로 바꾸지 못했어요. 다시 시도해 주세요.")}
         />
       )}
 

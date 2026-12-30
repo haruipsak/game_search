@@ -125,3 +125,7 @@ DB가 쓰이는 중에 복사하면 깨질 수 있어서 멈춘 상태에서 백
 - 자동 업데이트를 쓰지 않는다면 `data/game-search.db*` 파일을 직접 백업하세요 (Hyper Backup 추천). **업데이트 전에는 꼭 백업하세요** — 새 버전이 처음 실행될 때 DB 구조를 자동으로 바꿀 수 있습니다.
 - 수동 반영: GitHub **Actions** 탭에서 빌드가 끝난 걸 확인한 뒤, Container Manager → **프로젝트** → 이 프로젝트 → **중지** 후 **시작** (`pull_policy: always`라 시작할 때 새 이미지를 받아옵니다)
 - 컨테이너가 `data` 폴더에 쓰지 못하면(`attempt to write a readonly database`): `docker-compose.yml`의 `user:`에 NAS 사용자의 UID:GID를 넣으세요(SSH에서 `id`로 확인).
+
+## 사용한 그림
+
+프로필의 '블롭' 이모지는 [Blobmoji](https://github.com/C1710/blobmoji) 그림이며 Apache License 2.0을 따릅니다. 자세한 내용은 [public/blobmoji](public/blobmoji/README.md)에 있습니다.
