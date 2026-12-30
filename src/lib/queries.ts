@@ -116,6 +116,78 @@ export function searchOwners(query: string, viewerId: number): OwnerHit[] {
   return [...map.values()].sort((a, b) => people(b) - people(a) || a.title.localeCompare(b.title));
 }
 
+export type GroupLibrary = {
+  games: {
+    title_norm: string;
+    title: string;
+    image_url: string | null;
+    in_gamepass: boolean;
+    owners: { userId: number; platforms: string[]; playtime: number }[];
+  }[];
+  /** 게임을 가진 사람들. groupIds 에는 viewer 도 속한 그룹만 담는다 */
+  people: Record<number, { name: string; avatar: number | null; groupIds: number[] }>;
+  /** viewer 가 속한 그룹 */
+  groups: { id: number; name: string }[];
+};
+
+/** 나와 같은 그룹의 공개된 멤버(나 포함) 라이브러리를 게임별로 합친 목록. 볼 수 있는 범위는 searchOwners 와 같다 */
+export function getGroupLibrary(viewerId: number): GroupLibrary {
+  const db = getDb();
+  const groups = db
+    .prepare(
+      `SELECT g.id, g.name FROM share_groups g JOIN group_members m ON m.group_id = g.id
+       WHERE m.user_id = ? ORDER BY m.joined_at`,
+    )
+    .all(viewerId)
+    .map(plain) as GroupLibrary["groups"];
+
+  const people: GroupLibrary["people"] = {};
+  const userRows = db
+    .prepare(`SELECT u.id, u.display_name, u.avatar_updated_at FROM users u WHERE ${visibleUserSql("u")}`)
+    .all(viewerId, viewerId) as { id: number; display_name: string; avatar_updated_at: number | null }[];
+  for (const u of userRows) people[u.id] = { name: u.display_name, avatar: u.avatar_updated_at, groupIds: [] };
+  const memberRows = db
+    .prepare(
+      `SELECT m.group_id, m.user_id FROM group_members m
+       WHERE m.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?)`,
+    )
+    .all(viewerId) as { group_id: number; user_id: number }[];
+  for (const m of memberRows) people[m.user_id]?.groupIds.push(m.group_id);
+
+  // 같은 사람이 여러 계정·플랫폼에 가진 같은 게임은 한 줄로
+  const rows = db
+    .prepare(
+      `SELECT g.title_norm, MIN(g.title) AS title, MAX(g.image_url) AS image_url, g.user_id,
+              GROUP_CONCAT(DISTINCT g.platform) AS platforms, COALESCE(SUM(g.playtime_minutes), 0) AS playtime,
+              (MAX(g.is_gamepass) OR EXISTS(SELECT 1 FROM gamepass_catalog c WHERE c.title_norm = g.title_norm)) AS in_gamepass
+       FROM games g JOIN users u ON u.id = g.user_id
+       WHERE ${visibleUserSql("u")}
+       GROUP BY g.title_norm, g.user_id
+       ORDER BY u.id = ? DESC, u.display_name COLLATE NOCASE`,
+    )
+    .all(viewerId, viewerId, viewerId) as {
+    title_norm: string;
+    title: string;
+    image_url: string | null;
+    user_id: number;
+    platforms: string;
+    playtime: number;
+    in_gamepass: number;
+  }[];
+  const games = new Map<string, GroupLibrary["games"][number]>();
+  for (const r of rows) {
+    let g = games.get(r.title_norm);
+    if (!g) {
+      g = { title_norm: r.title_norm, title: r.title, image_url: null, in_gamepass: false, owners: [] };
+      games.set(r.title_norm, g);
+    }
+    g.image_url ??= r.image_url;
+    g.in_gamepass ||= !!r.in_gamepass;
+    g.owners.push({ userId: r.user_id, platforms: r.platforms.split(","), playtime: r.playtime });
+  }
+  return { games: [...games.values()], people, groups };
+}
+
 export type GamePassRow = {
   product_id: string;
   title: string;
