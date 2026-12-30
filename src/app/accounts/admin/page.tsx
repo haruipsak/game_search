@@ -2,6 +2,7 @@ import Link from "next/link";
 import { pageAdmin, getAdminOverview } from "@/lib/admin";
 import Avatar from "@/components/Avatar";
 import { PlatformBadge, PLATFORM_ORDER } from "@/components/platforms";
+import { DeleteGroupButton, DeleteUserButton, OwnerSelect } from "./AdminActions";
 
 const day = (ts: number) => new Date(ts).toLocaleDateString("ko-KR");
 const ROLE = {
@@ -15,6 +16,7 @@ export default async function AdminPage() {
   const me = await pageAdmin();
   const { users, groups, maxUsers } = getAdminOverview();
   const noGroup = users.filter((u) => u.groups.length === 0);
+  const ownedBy = (id: number) => groups.filter((g) => g.owner?.id === id).map((g) => g.name);
 
   return (
     <div className="space-y-8">
@@ -23,7 +25,9 @@ export default async function AdminPage() {
           ← 설정
         </Link>
         <h1 className="text-2xl font-bold">관리자 페이지</h1>
-        <p className="text-sm text-zinc-400">사이트 관리자에게만 보여요. 토큰·비밀번호 같은 민감한 정보는 표시하지 않아요.</p>
+        <p className="text-sm text-zinc-400">
+          사이트 관리자에게만 보여요. 토큰·비밀번호 같은 민감한 정보는 표시하지 않아요. 삭제는 되돌릴 수 없으니 NAS 백업이 있는지 먼저 확인하세요.
+        </p>
       </div>
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -43,7 +47,7 @@ export default async function AdminPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">가입자 ({users.length})</h2>
         <div className="overflow-x-auto rounded-xl border border-zinc-800">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[780px] text-sm">
             <thead className="bg-zinc-900 text-left text-xs text-zinc-400">
               <tr>
                 <th className="px-3 py-2 font-medium">이름 / 아이디</th>
@@ -52,6 +56,7 @@ export default async function AdminPage() {
                 <th className="px-3 py-2 font-medium">게임</th>
                 <th className="px-3 py-2 font-medium">연결한 플랫폼</th>
                 <th className="px-3 py-2 font-medium">그룹</th>
+                <th className="px-3 py-2 font-medium">정리</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800">
@@ -104,6 +109,11 @@ export default async function AdminPage() {
                       </div>
                     )}
                   </td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {!u.is_admin && u.id !== me.id && (
+                      <DeleteUserButton id={u.id} username={u.username} displayName={u.display_name} ownedGroups={ownedBy(u.id)} />
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -127,9 +137,20 @@ export default async function AdminPage() {
                 <code className="ml-auto rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs tracking-wider">{g.invite_code}</code>
               </summary>
               <div className="space-y-2 border-t border-zinc-800 px-4 py-3">
-                <p className="text-xs text-zinc-400">
-                  Discord {g.discord_invite ? "등록됨" : "없음"} · 내보낸 사람 {g.ban_count}명
-                </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <p className="text-xs text-zinc-400">
+                    Discord {g.discord_invite ? "등록됨" : "없음"} · 내보낸 사람 {g.ban_count}명
+                  </p>
+                  <div className="ml-auto flex flex-wrap items-center gap-4">
+                    <OwnerSelect
+                      groupId={g.id}
+                      groupName={g.name}
+                      ownerId={g.owner?.id ?? null}
+                      members={g.members.map(({ id, display_name }) => ({ id, display_name }))}
+                    />
+                    <DeleteGroupButton id={g.id} name={g.name} memberCount={g.members.length} />
+                  </div>
+                </div>
                 <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {g.members.map((m) => {
                     const role = ROLE[m.role];

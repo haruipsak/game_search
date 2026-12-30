@@ -1,9 +1,9 @@
 import "server-only";
 import { notFound } from "next/navigation";
-import { getDb, plain } from "./db";
+import { getDb, plain, tx } from "./db";
 import { maxUsers } from "./groups";
 import { pageUser } from "./page";
-import type { User } from "./auth";
+import { HttpError, type User } from "./auth";
 
 /** 사이트 관리자(첫 가입자) 전용 페이지용. 관리자가 아니면 페이지가 없는 것처럼 404 */
 export async function pageAdmin(): Promise<User> {
@@ -126,4 +126,56 @@ export function getAdminOverview(): AdminOverview {
   }));
 
   return { maxUsers: maxUsers(), users, groups };
+}
+
+// ───────── 정리 기능 (사이트 관리자 전용, API 에서 관리자 확인 후 호출) ─────────
+
+/** 그룹을 만든 사람 바꾸기. 새 주인은 그룹 멤버여야 한다 */
+export function adminSetOwner(groupId: number, userId: number) {
+  tx(() => {
+    const db = getDb();
+    if (!db.prepare("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?").get(groupId, userId)) {
+      throw new HttpError(400, "그룹 멤버에게만 넘길 수 있어요.");
+    }
+    const r = db.prepare("UPDATE share_groups SET owner_id = ? WHERE id = ?").run(userId, groupId);
+    if (!r.changes) throw new HttpError(404, "없는 그룹이에요.");
+    // 만든 사람은 원래 모든 권한이 있으니 관리자 표시는 지운다
+    db.prepare("UPDATE group_members SET is_manager = 0 WHERE group_id = ? AND user_id = ?").run(groupId, userId);
+  });
+}
+
+/** 그룹 삭제. 멤버십·차단 기록도 같이 지워지고, 멤버의 계정은 그대로 남는다 */
+export function adminDeleteGroup(groupId: number) {
+  const r = getDb().prepare("DELETE FROM share_groups WHERE id = ?").run(groupId);
+  if (!r.changes) throw new HttpError(404, "없는 그룹이에요.");
+}
+
+/**
+ * 가입자 삭제. 연결 계정·게임·세션·프로필이 모두 지워진다 (되돌릴 수 없음).
+ * 이 사람이 만든 그룹은 가장 먼저 들어온 다른 멤버에게 넘기고, 남는 멤버가 없으면 그룹을 지운다
+ */
+export function adminDeleteUser(adminId: number, userId: number) {
+  if (userId === adminId) throw new HttpError(400, "자기 자신은 삭제할 수 없어요.");
+  tx(() => {
+    const db = getDb();
+    const target = db.prepare("SELECT is_admin FROM users WHERE id = ?").get(userId) as { is_admin: number } | undefined;
+    if (!target) throw new HttpError(404, "없는 가입자예요.");
+    if (target.is_admin) throw new HttpError(400, "사이트 관리자는 삭제할 수 없어요.");
+
+    const owned = db.prepare("SELECT id FROM share_groups WHERE owner_id = ?").all(userId) as { id: number }[];
+    for (const { id } of owned) {
+      const next = db
+        .prepare("SELECT user_id FROM group_members WHERE group_id = ? AND user_id <> ? ORDER BY joined_at LIMIT 1")
+        .get(id, userId) as { user_id: number } | undefined;
+      if (next) {
+        db.prepare("UPDATE share_groups SET owner_id = ? WHERE id = ?").run(next.user_id, id);
+        db.prepare("UPDATE group_members SET is_manager = 0 WHERE group_id = ? AND user_id = ?").run(id, next.user_id);
+      } else {
+        db.prepare("DELETE FROM share_groups WHERE id = ?").run(id);
+      }
+    }
+    db.prepare("DELETE FROM users WHERE id = ?").run(userId);
+    // 이 사람만 남아 있던 그룹(만든 사람은 이미 나간 경우)은 빈 그룹이 되므로 정리
+    db.prepare("DELETE FROM share_groups WHERE id NOT IN (SELECT DISTINCT group_id FROM group_members)").run();
+  });
 }
