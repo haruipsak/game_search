@@ -25,6 +25,20 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL
 );
 
+-- 이메일 인증번호 (purpose: verify = 이메일 등록, reset = 비밀번호 찾기). 번호는 해시만 저장
+CREATE TABLE IF NOT EXISTS email_codes (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL,
+  window_start INTEGER NOT NULL,
+  sent_count INTEGER NOT NULL,
+  last_sent_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, purpose)
+);
+
 -- 한 사용자가 같은 플랫폼 계정을 여러 개 연결할 수 있음 (예: 스팀 본계정 + 부계정)
 CREATE TABLE IF NOT EXISTS accounts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -125,6 +139,7 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
     avatar: "BLOB",
     avatar_type: "TEXT",
     avatar_updated_at: "INTEGER",
+    email: "TEXT", // 비밀번호 찾기용. 인증을 마친 주소만 소문자로 저장
   },
   share_groups: {
     discord_invite: "TEXT", // 그룹의 Discord 서버 초대 링크 (https://discord.gg/xxxx)
@@ -138,9 +153,10 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
   },
 };
 
-/** 컬럼을 새로 추가한 직후 한 번 실행할 데이터 이관 */
+/** 컬럼을 새로 추가한 직후 한 번 실행할 SQL (데이터 이관, 인덱스) */
 const ON_COLUMN_ADDED: Record<string, string> = {
   "group_members.is_manager": "UPDATE group_members SET is_manager = 1 WHERE can_manage_discord = 1 OR can_kick = 1",
+  "users.email": "CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)",
 };
 
 function addMissingColumns(d: DatabaseSync) {

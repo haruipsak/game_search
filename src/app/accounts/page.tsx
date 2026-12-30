@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { pageUser } from "@/lib/page";
+import { getEmail } from "@/lib/email";
+import { mailReady } from "@/lib/mail";
 import { getAccounts } from "@/lib/queries";
 import { getDb, plain } from "@/lib/db";
 import { getProfile } from "@/lib/profile";
 import { countNewFeedback } from "@/lib/feedback";
 import { AUTH_CODE_URL } from "@/lib/platforms/epic";
 import AccountsView from "./AccountsView";
+import EmailForm from "./EmailForm";
 import ProfileForm from "./ProfileForm";
 import SettingsForm from "./SettingsForm";
 import WithdrawButton from "./WithdrawButton";
@@ -43,6 +46,7 @@ export default async function AccountsPage() {
         games={games}
       />
       <SettingsForm displayName={user.display_name} isPublic={!!user.is_public} />
+      {mailReady() && <EmailForm email={getEmail(user.id)} />}
       {!!user.is_admin && (
         <Link
           href="/accounts/admin"

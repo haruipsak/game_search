@@ -1,21 +1,29 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getDb, tx } from "@/lib/db";
 import { findGroupByCode, maxUsers } from "@/lib/groups";
 import { hashPassword, verifyPassword } from "@/lib/crypto";
 import { createSession, destroySession, HttpError, requireUser } from "@/lib/auth";
 import { handle, readJson } from "@/lib/api";
+import { prepareReset, resetPassword } from "@/lib/email";
 import { withdraw } from "@/lib/withdraw";
 
 type Body = {
-  action: "login" | "register" | "logout" | "withdraw";
+  action: "login" | "register" | "logout" | "withdraw" | "requestReset" | "resetPassword";
   username?: string;
   password?: string;
   displayName?: string;
   inviteCode?: string;
+  email?: string;
+  code?: string;
 };
 
 // 간단한 로그인 시도 제한 (IP+아이디 기준, 메모리)
 const attempts = new Map<string, { n: number; until: number }>();
+
+function clearAttempts(username: string) {
+  const suffix = `|${username.toLowerCase()}`;
+  for (const key of attempts.keys()) if (key.endsWith(suffix)) attempts.delete(key);
+}
 
 export const POST = handle(async (req: Request) => {
   const body = await readJson<Body>(req);
@@ -30,10 +38,21 @@ export const POST = handle(async (req: Request) => {
     const user = await requireUser();
     withdraw(user, String(body.password ?? ""));
     // 로그인 실패 기록(접속 IP + 아이디)도 지운다
-    const suffix = `|${user.username.toLowerCase()}`;
-    for (const key of attempts.keys()) if (key.endsWith(suffix)) attempts.delete(key);
+    clearAttempts(user.username);
     await destroySession();
     return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "requestReset") {
+    const send = prepareReset(body.email);
+    if (send) after(send);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "resetPassword") {
+    const username = resetPassword(body.email, body.code, body.password);
+    clearAttempts(username); // 비밀번호를 여러 번 틀려 막혀 있었어도 바로 로그인할 수 있게
+    return NextResponse.json({ username });
   }
 
   const username = (body.username ?? "").trim();

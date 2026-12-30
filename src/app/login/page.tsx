@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ConsentDialog from "./ConsentDialog";
 
@@ -73,6 +74,13 @@ export default function LoginPage() {
           {busy ? "처리 중..." : mode === "login" ? "로그인" : "가입하기"}
         </button>
       </form>
+      {mode === "login" && (
+        <p className="text-center text-sm">
+          <Link href="/forgot" className="text-zinc-400 hover:text-white">
+            비밀번호를 잊었어요
+          </Link>
+        </p>
+      )}
       {asking && (
         <ConsentDialog
           onAgree={() => {
