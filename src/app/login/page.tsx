@@ -26,7 +26,7 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto mt-16 max-w-sm space-y-6">
-      <h1 className="text-center text-2xl font-bold">🎮 Game Search</h1>
+      <h1 className="text-center text-2xl font-bold">📚 게임 서재</h1>
       <div className="flex rounded-lg border border-zinc-800 p-1">
         {(["login", "register"] as const).map((m) => (
           <button
@@ -51,7 +51,7 @@ export default function LoginPage() {
         {mode === "register" && (
           <>
             <input name="displayName" placeholder="표시 이름 (친구들에게 보일 이름)" className={input} />
-            <input name="inviteCode" placeholder="초대코드 (첫 가입자는 비워도 됨)" className={input} />
+            <input name="inviteCode" placeholder="그룹 초대코드 (친구에게 받은 코드)" className={input} />
           </>
         )}
         {error && <p className="text-sm text-red-400">{error}</p>}

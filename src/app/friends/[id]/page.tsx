@@ -5,7 +5,8 @@ import { getLibrary, getMember } from "@/lib/queries";
 
 export default async function FriendLibrary({ params }: { params: Promise<{ id: string }> }) {
   const user = await pageUser();
-  const member = getMember(Number((await params).id));
+  // 같은 그룹이 아니면 존재하지 않는 사람처럼 404
+  const member = getMember(Number((await params).id), user.id);
   if (!member || (!member.is_public && member.id !== user.id)) notFound();
 
   return (

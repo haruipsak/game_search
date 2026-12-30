@@ -10,7 +10,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">누가 갖고 있지?</h1>
-      <p className="text-sm text-zinc-400">게임 이름으로 검색하면 친구들 중 누가 어떤 플랫폼에서 갖고 있는지 보여줘요.</p>
+      <p className="text-sm text-zinc-400">게임 이름으로 검색하면 같은 그룹 친구들 중 누가 어떤 플랫폼에서 갖고 있는지 보여줘요.</p>
       <form className="flex gap-2">
         <input
           name="q"

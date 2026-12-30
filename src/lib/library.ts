@@ -8,6 +8,7 @@ import * as epic from "./platforms/epic";
 import * as psn from "./platforms/psn";
 
 type AccountRow = {
+  id: number;
   user_id: number;
   platform: Platform;
   external_id: string | null;
@@ -17,10 +18,19 @@ type AccountRow = {
   last_error: string | null;
 };
 
-export function getAccount(userId: number, platform: Platform): AccountRow | undefined {
-  return getDb().prepare("SELECT * FROM accounts WHERE user_id = ? AND platform = ?").get(userId, platform) as
+/** 계정을 여러 개 연결할 수 있는 플랫폼. 나머지는 다시 연결하면 기존 계정을 덮어쓴다. */
+export const MULTI_ACCOUNT_PLATFORMS: readonly Platform[] = ["steam"];
+
+export function getAccount(userId: number, accountId: number): AccountRow | undefined {
+  return getDb().prepare("SELECT * FROM accounts WHERE id = ? AND user_id = ?").get(accountId, userId) as
     | AccountRow
     | undefined;
+}
+
+function firstAccount(userId: number, platform: Platform): AccountRow | undefined {
+  return getDb()
+    .prepare("SELECT * FROM accounts WHERE user_id = ? AND platform = ? ORDER BY id LIMIT 1")
+    .get(userId, platform) as AccountRow | undefined;
 }
 
 /** 플랫폼별 계정 연결 (자격증명 검증 후 저장) 후 바로 동기화 */
@@ -43,39 +53,53 @@ export async function linkAccount(userId: number, platform: Platform, input: Rec
       res = { externalId: null, displayName: input.nickname?.trim() || "Nintendo", credentials: null };
       break;
   }
-  getDb()
-    .prepare(
-      `INSERT INTO accounts(user_id, platform, external_id, display_name, credentials_enc, last_error)
-       VALUES(?, ?, ?, ?, ?, NULL)
-       ON CONFLICT(user_id, platform) DO UPDATE SET external_id = excluded.external_id,
-         display_name = excluded.display_name, credentials_enc = excluded.credentials_enc, last_error = NULL`,
-    )
-    .run(userId, platform, res.externalId, res.displayName, res.credentials ? encrypt(res.credentials) : null);
 
-  if (platform !== "nintendo") return syncAccount(userId, platform);
-  return { count: countGames(userId, platform) };
+  const db = getDb();
+  // 여러 계정 플랫폼: 같은 외부 ID면 갱신, 다르면 새 계정 추가 / 그 외: 기존 계정을 덮어씀
+  const existing = MULTI_ACCOUNT_PLATFORMS.includes(platform)
+    ? (db
+        .prepare("SELECT * FROM accounts WHERE user_id = ? AND platform = ? AND external_id = ?")
+        .get(userId, platform, res.externalId) as AccountRow | undefined)
+    : firstAccount(userId, platform);
+  const creds = res.credentials ? encrypt(res.credentials) : null;
+
+  let accountId: number;
+  if (existing) {
+    db.prepare(
+      "UPDATE accounts SET external_id = ?, display_name = ?, credentials_enc = ?, last_error = NULL WHERE id = ?",
+    ).run(res.externalId, res.displayName, creds, existing.id);
+    accountId = existing.id;
+  } else {
+    const r = db
+      .prepare(
+        `INSERT INTO accounts(user_id, platform, external_id, display_name, credentials_enc)
+         VALUES(?, ?, ?, ?, ?)`,
+      )
+      .run(userId, platform, res.externalId, res.displayName, creds);
+    accountId = Number(r.lastInsertRowid);
+  }
+
+  if (platform !== "nintendo") return syncAccount(userId, accountId);
+  return { count: countGames(accountId) };
 }
 
-export function unlinkAccount(userId: number, platform: Platform) {
+export function unlinkAccount(userId: number, accountId: number) {
   tx(() => {
     const db = getDb();
-    db.prepare("DELETE FROM accounts WHERE user_id = ? AND platform = ?").run(userId, platform);
-    db.prepare("DELETE FROM games WHERE user_id = ? AND platform = ?").run(userId, platform);
+    db.prepare("DELETE FROM games WHERE account_id = ? AND user_id = ?").run(accountId, userId);
+    db.prepare("DELETE FROM accounts WHERE id = ? AND user_id = ?").run(accountId, userId);
   });
 }
 
-function countGames(userId: number, platform: Platform): number {
-  return (
-    getDb().prepare("SELECT COUNT(*) AS c FROM games WHERE user_id = ? AND platform = ?").get(userId, platform) as {
-      c: number;
-    }
-  ).c;
+function countGames(accountId: number): number {
+  return (getDb().prepare("SELECT COUNT(*) AS c FROM games WHERE account_id = ?").get(accountId) as { c: number }).c;
 }
 
-export async function syncAccount(userId: number, platform: Platform): Promise<{ count: number }> {
-  const acc = getAccount(userId, platform);
+export async function syncAccount(userId: number, accountId: number): Promise<{ count: number }> {
+  const acc = getAccount(userId, accountId);
   if (!acc) throw new PlatformError("연결된 계정이 없습니다.");
-  if (platform === "nintendo") return { count: countGames(userId, platform) };
+  const platform = acc.platform;
+  if (platform === "nintendo") return { count: countGames(accountId) };
 
   const db = getDb();
   try {
@@ -94,42 +118,35 @@ export async function syncAccount(userId: number, platform: Platform): Promise<{
         result = await psn.sync(decrypt(acc.credentials_enc));
         break;
     }
-    replaceGames(userId, platform, result.games);
-    db.prepare("UPDATE accounts SET last_synced_at = ?, last_error = NULL WHERE user_id = ? AND platform = ?").run(
-      Date.now(),
-      userId,
-      platform,
-    );
+    replaceGames(acc, result.games);
+    db.prepare("UPDATE accounts SET last_synced_at = ?, last_error = NULL WHERE id = ?").run(Date.now(), accountId);
     if (result.credentials) {
-      db.prepare("UPDATE accounts SET credentials_enc = ? WHERE user_id = ? AND platform = ?").run(
-        encrypt(result.credentials),
-        userId,
-        platform,
-      );
+      db.prepare("UPDATE accounts SET credentials_enc = ? WHERE id = ?").run(encrypt(result.credentials), accountId);
     }
     return { count: result.games.length };
   } catch (e) {
     const msg = e instanceof PlatformError ? e.message : `동기화 실패: ${(e as Error).message}`;
-    db.prepare("UPDATE accounts SET last_error = ? WHERE user_id = ? AND platform = ?").run(msg, userId, platform);
+    db.prepare("UPDATE accounts SET last_error = ? WHERE id = ?").run(msg, accountId);
     throw new PlatformError(msg);
   }
 }
 
-/** 자동 동기화된 게임은 통째로 교체 (수동 추가 항목은 유지) */
-function replaceGames(userId: number, platform: Platform, games: FetchedGame[]) {
+/** 자동 동기화된 게임은 계정 단위로 통째로 교체 (수동 추가 항목은 유지) */
+function replaceGames(acc: AccountRow, games: FetchedGame[]) {
   tx(() => {
     const db = getDb();
-    db.prepare("DELETE FROM games WHERE user_id = ? AND platform = ? AND manual = 0").run(userId, platform);
+    db.prepare("DELETE FROM games WHERE account_id = ? AND manual = 0").run(acc.id);
     const ins = db.prepare(
-      `INSERT INTO games(user_id, platform, external_id, title, title_norm, image_url, playtime_minutes, last_played_at, is_gamepass, manual)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-       ON CONFLICT(user_id, platform, external_id) DO NOTHING`,
+      `INSERT INTO games(user_id, account_id, platform, external_id, title, title_norm, image_url, playtime_minutes, last_played_at, is_gamepass, manual)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+       ON CONFLICT(account_id, external_id) DO NOTHING`,
     );
     for (const g of games) {
       if (!g.title) continue;
       ins.run(
-        userId,
-        platform,
+        acc.user_id,
+        acc.id,
+        acc.platform,
         g.externalId,
         g.title,
         normalizeTitle(g.title),
@@ -145,21 +162,23 @@ function replaceGames(userId: number, platform: Platform, games: FetchedGame[]) 
 /** 수동 추가 (닌텐도 등 API가 없는 플랫폼). 여러 줄을 한 번에 넣을 수 있음 */
 export function addManualGames(userId: number, platform: Platform, titles: string[], imageUrl?: string | null) {
   const db = getDb();
-  if (!getAccount(userId, platform)) {
-    db.prepare("INSERT OR IGNORE INTO accounts(user_id, platform, display_name) VALUES(?, ?, ?)").run(userId, platform, null);
+  let accountId = firstAccount(userId, platform)?.id;
+  if (accountId === undefined) {
+    const r = db.prepare("INSERT INTO accounts(user_id, platform) VALUES(?, ?)").run(userId, platform);
+    accountId = Number(r.lastInsertRowid);
   }
   let added = 0;
   tx(() => {
     const ins = db.prepare(
-      `INSERT INTO games(user_id, platform, external_id, title, title_norm, image_url, manual)
-       VALUES(?, ?, ?, ?, ?, ?, 1) ON CONFLICT(user_id, platform, external_id) DO NOTHING`,
+      `INSERT INTO games(user_id, account_id, platform, external_id, title, title_norm, image_url, manual)
+       VALUES(?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT(account_id, external_id) DO NOTHING`,
     );
     for (const raw of titles) {
       const title = raw.trim();
       if (!title || title.length > 200) continue;
       const norm = normalizeTitle(title);
       if (!norm) continue;
-      added += Number(ins.run(userId, platform, `manual:${norm}`, title, norm, imageUrl || null).changes);
+      added += Number(ins.run(userId, accountId, platform, `manual:${norm}`, title, norm, imageUrl || null).changes);
     }
   });
   return { added };

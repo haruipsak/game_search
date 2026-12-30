@@ -10,6 +10,8 @@ const CLIENT_SECRET = "daafbccc737745039dffe53d94fc76cf";
 const OAUTH = "https://account-public-service-prod.ol.epicgames.com/account/api/oauth/token";
 const LIBRARY = "https://library-service.live.use1a.on.epicgames.com/library/api/public";
 const CATALOG = "https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace";
+/** Node 기본 User-Agent 로 요청하면 Epic 쪽 방화벽이 HTML 403 으로 막는 경우가 있어 Legendary 와 같은 값을 쓴다 */
+const USER_AGENT = "UELauncher/11.0.1-14907503+++Portal+Release-Live Windows/10.0.19041.1.256.64bit";
 
 export const AUTH_CODE_URL = `https://www.epicgames.com/id/login?redirectUrl=${encodeURIComponent(
   `https://www.epicgames.com/id/api/redirect?clientId=${CLIENT_ID}&responseType=code`,
@@ -32,6 +34,7 @@ async function token(body: Record<string, string>): Promise<TokenRes> {
       headers: {
         Authorization: `Basic ${Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64")}`,
         "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": USER_AGENT,
       },
       body: new URLSearchParams({ ...body, token_type: "eg1" }),
     },
@@ -73,7 +76,7 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
   } catch {
     throw new PlatformError("Epic 로그인이 만료되었습니다. 인증코드로 다시 연결해주세요.");
   }
-  const auth = { Authorization: `bearer ${t.access_token}` };
+  const auth = { Authorization: `bearer ${t.access_token}`, "User-Agent": USER_AGENT };
 
   // 1) 라이브러리 레코드 (페이지네이션)
   const records: LibRecord[] = [];

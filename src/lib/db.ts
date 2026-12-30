@@ -1,5 +1,6 @@
 import "server-only";
 import { DatabaseSync } from "node:sqlite";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -24,7 +25,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL
 );
 
+-- 한 사용자가 같은 플랫폼 계정을 여러 개 연결할 수 있음 (예: 스팀 본계정 + 부계정)
 CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   platform TEXT NOT NULL,
   external_id TEXT,
@@ -32,12 +35,14 @@ CREATE TABLE IF NOT EXISTS accounts (
   credentials_enc TEXT,
   last_synced_at INTEGER,
   last_error TEXT,
-  PRIMARY KEY (user_id, platform)
+  UNIQUE (user_id, platform, external_id)
 );
+CREATE INDEX IF NOT EXISTS accounts_user ON accounts(user_id, platform);
 
 CREATE TABLE IF NOT EXISTS games (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   platform TEXT NOT NULL,
   external_id TEXT NOT NULL,
   title TEXT NOT NULL,
@@ -47,7 +52,7 @@ CREATE TABLE IF NOT EXISTS games (
   last_played_at INTEGER,
   is_gamepass INTEGER NOT NULL DEFAULT 0,
   manual INTEGER NOT NULL DEFAULT 0,
-  UNIQUE (user_id, platform, external_id)
+  UNIQUE (account_id, external_id)
 );
 CREATE INDEX IF NOT EXISTS games_title_norm ON games(title_norm);
 CREATE INDEX IF NOT EXISTS games_user ON games(user_id, platform);
@@ -65,15 +70,112 @@ CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+-- 초대코드 그룹: 같은 그룹에 속한 사람끼리만 라이브러리가 보인다. 한 사람이 여러 그룹에 속할 수 있음
+CREATE TABLE IF NOT EXISTS share_groups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  invite_code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id INTEGER NOT NULL REFERENCES share_groups(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at INTEGER NOT NULL,
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS group_members_user ON group_members(user_id);
 `;
 
 export function getDb(): DatabaseSync {
   if (db) return db;
   fs.mkdirSync(DATA_DIR, { recursive: true });
   db = new DatabaseSync(path.join(DATA_DIR, "game-search.db"));
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  migrateMultiAccount(db);
+  db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  initDefaultGroup(db);
   return db;
+}
+
+/**
+ * 그룹 기능 도입 전부터 있던 회원들을 기본 그룹 하나로 묶는다 (한 번만 실행).
+ * 기존 INVITE_CODE 가 있으면 그 값을 기본 그룹의 초대코드로 써서, 친구들에게 준 코드가 계속 통하게 한다.
+ */
+function initDefaultGroup(d: DatabaseSync) {
+  const done = d.prepare("SELECT value FROM meta WHERE key = 'groups_initialized'").get();
+  if (done) return;
+  d.exec("BEGIN");
+  try {
+    const users = d.prepare("SELECT id, is_admin FROM users ORDER BY id").all() as { id: number; is_admin: number }[];
+    if (users.length > 0) {
+      const owner = users.find((u) => u.is_admin) ?? users[0];
+      const code = process.env.INVITE_CODE?.trim() || newInviteCode();
+      const now = Date.now();
+      const g = d
+        .prepare("INSERT INTO share_groups(name, invite_code, owner_id, created_at) VALUES(?, ?, ?, ?)")
+        .run("기본 그룹", code, owner.id, now);
+      const ins = d.prepare("INSERT OR IGNORE INTO group_members(group_id, user_id, joined_at) VALUES(?, ?, ?)");
+      for (const u of users) ins.run(g.lastInsertRowid, u.id, now);
+    }
+    d.prepare("INSERT INTO meta(key, value) VALUES('groups_initialized', '1')").run();
+    d.exec("COMMIT");
+  } catch (e) {
+    d.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+/** 헷갈리는 글자(0/O, 1/I/L)를 뺀 8자리 초대코드 */
+export function newInviteCode(): string {
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.randomBytes(8);
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}
+
+/**
+ * 구버전 DB(플랫폼당 계정 1개: accounts PK = (user_id, platform))를
+ * 계정 여러 개를 지원하는 구조(accounts.id + games.account_id)로 옮긴다.
+ * foreign_keys 가 꺼진 상태에서 호출해야 한다.
+ */
+function migrateMultiAccount(d: DatabaseSync) {
+  const cols = d.prepare("PRAGMA table_info(accounts)").all() as { name: string }[];
+  if (cols.length === 0 || cols.some((c) => c.name === "id")) return; // 새 DB 이거나 이미 옮김
+
+  d.exec("BEGIN");
+  try {
+    d.exec(`
+      DROP INDEX IF EXISTS games_title_norm;
+      DROP INDEX IF EXISTS games_user;
+      ALTER TABLE accounts RENAME TO accounts_old;
+      ALTER TABLE games RENAME TO games_old;
+    `);
+    d.exec(SCHEMA);
+    d.exec(`
+      INSERT INTO accounts(user_id, platform, external_id, display_name, credentials_enc, last_synced_at, last_error)
+        SELECT user_id, platform, external_id, display_name, credentials_enc, last_synced_at, last_error FROM accounts_old;
+      -- 계정 행 없이 남아 있던 게임이 있으면 빈 계정을 만들어 붙인다
+      INSERT INTO accounts(user_id, platform)
+        SELECT DISTINCT g.user_id, g.platform FROM games_old g
+        WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = g.user_id AND a.platform = g.platform);
+      INSERT INTO games(id, user_id, account_id, platform, external_id, title, title_norm, image_url,
+                        playtime_minutes, last_played_at, is_gamepass, manual)
+        SELECT g.id, g.user_id,
+               (SELECT MIN(a.id) FROM accounts a WHERE a.user_id = g.user_id AND a.platform = g.platform),
+               g.platform, g.external_id, g.title, g.title_norm, g.image_url,
+               g.playtime_minutes, g.last_played_at, g.is_gamepass, g.manual
+        FROM games_old g;
+      DROP TABLE games_old;
+      DROP TABLE accounts_old;
+    `);
+    d.exec("COMMIT");
+  } catch (e) {
+    d.exec("ROLLBACK");
+    throw e;
+  }
 }
 
 export function tx<T>(fn: () => T): T {

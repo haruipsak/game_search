@@ -1,6 +1,7 @@
 import "server-only";
 import { getDb, getMeta, plain } from "./db";
 import { refreshGamePassCatalog } from "./platforms/gamepass";
+import { sharesGroup, visibleUserSql } from "./groups";
 
 export type GameRow = {
   id: number;
@@ -27,6 +28,7 @@ export function getLibrary(userId: number): GameRow[] {
 }
 
 export type AccountInfo = {
+  id: number;
   platform: string;
   external_id: string | null;
   display_name: string | null;
@@ -38,27 +40,26 @@ export type AccountInfo = {
 export function getAccounts(userId: number): AccountInfo[] {
   return getDb()
     .prepare(
-      `SELECT a.platform, a.external_id, a.display_name, a.last_synced_at, a.last_error,
-              (SELECT COUNT(*) FROM games g WHERE g.user_id = a.user_id AND g.platform = a.platform) AS game_count
-       FROM accounts a WHERE a.user_id = ?`,
+      `SELECT a.id, a.platform, a.external_id, a.display_name, a.last_synced_at, a.last_error,
+              (SELECT COUNT(*) FROM games g WHERE g.account_id = a.id) AS game_count
+       FROM accounts a WHERE a.user_id = ? ORDER BY a.id`,
     )
     .all(userId).map(plain) as AccountInfo[];
 }
 
 export type Member = { id: number; username: string; display_name: string; is_public: number; game_count: number };
 
-export function getMembers(): Member[] {
-  return getDb()
+/** viewer 와 같은 그룹에 있는 사람(또는 본인)만 반환. 다른 그룹 사람은 존재 여부도 알 수 없게 한다 */
+export function getMember(id: number, viewerId: number): Member | undefined {
+  if (!sharesGroup(viewerId, id)) return undefined;
+  const row = getDb()
     .prepare(
       `SELECT u.id, u.username, u.display_name, u.is_public,
               (SELECT COUNT(DISTINCT g.title_norm) FROM games g WHERE g.user_id = u.id) AS game_count
-       FROM users u ORDER BY u.display_name COLLATE NOCASE`,
+       FROM users u WHERE u.id = ?`,
     )
-    .all().map(plain) as Member[];
-}
-
-export function getMember(id: number): Member | undefined {
-  return getMembers().find((m) => m.id === id);
+    .get(id) as Member | undefined;
+  return row ? plain(row) : undefined;
 }
 
 export type OwnerHit = {
@@ -69,7 +70,7 @@ export type OwnerHit = {
   in_gamepass: boolean;
 };
 
-/** 공개된 모든 멤버 라이브러리에서 제목 검색 → 누가 어떤 플랫폼에 갖고 있는지 */
+/** 나와 같은 그룹의 공개된 멤버 라이브러리에서 제목 검색 → 누가 어떤 플랫폼에 갖고 있는지 */
 export function searchOwners(query: string, viewerId: number): OwnerHit[] {
   const q = query.trim();
   if (!q) return [];
@@ -77,10 +78,10 @@ export function searchOwners(query: string, viewerId: number): OwnerHit[] {
     .prepare(
       `SELECT g.title_norm, g.title, g.image_url, g.platform, g.playtime_minutes, u.id AS user_id, u.display_name
        FROM games g JOIN users u ON u.id = g.user_id
-       WHERE (u.is_public = 1 OR u.id = ?) AND g.title LIKE ? ESCAPE '\\'
+       WHERE ${visibleUserSql("u")} AND g.title LIKE ? ESCAPE '\\'
        ORDER BY g.title COLLATE NOCASE LIMIT 2000`,
     )
-    .all(viewerId, `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`).map(plain) as {
+    .all(viewerId, viewerId, `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`).map(plain) as {
     title_norm: string;
     title: string;
     image_url: string | null;
@@ -103,7 +104,9 @@ export function searchOwners(query: string, viewerId: number): OwnerHit[] {
     if (!hit.image_url && r.image_url) hit.image_url = r.image_url;
     hit.owners.push({ userId: r.user_id, name: r.display_name, platform: r.platform, playtime: r.playtime_minutes });
   }
-  return [...map.values()].sort((a, b) => b.owners.length - a.owners.length || a.title.localeCompare(b.title));
+  // 같은 사람이 여러 계정에 갖고 있어도 한 명으로 센다
+  const people = (h: OwnerHit) => new Set(h.owners.map((o) => o.userId)).size;
+  return [...map.values()].sort((a, b) => people(b) - people(a) || a.title.localeCompare(b.title));
 }
 
 export type GamePassRow = {
@@ -136,9 +139,9 @@ export function getGamePassOwners(viewerId: number): Record<string, string[]> {
       `SELECT DISTINCT g.title_norm, u.display_name FROM games g
        JOIN users u ON u.id = g.user_id
        JOIN gamepass_catalog c ON c.title_norm = g.title_norm
-       WHERE u.is_public = 1 OR u.id = ?`,
+       WHERE ${visibleUserSql("u")}`,
     )
-    .all(viewerId).map(plain) as { title_norm: string; display_name: string }[];
+    .all(viewerId, viewerId).map(plain) as { title_norm: string; display_name: string }[];
   const out: Record<string, string[]> = {};
   for (const r of rows) (out[r.title_norm] ??= []).push(r.display_name);
   return out;

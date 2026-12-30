@@ -4,8 +4,8 @@ import Nav from "@/components/Nav";
 import { getCurrentUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: "Game Search",
-  description: "우리끼리 게임 라이브러리 조회",
+  title: "게임 서재",
+  description: "여러 플랫폼 게임 라이브러리를 모아 친구 그룹과 공유하는 서비스",
 };
 
 export const dynamic = "force-dynamic";

@@ -1,28 +1,20 @@
-import Link from "next/link";
 import { pageUser } from "@/lib/page";
-import { getMembers } from "@/lib/queries";
+import { getMyGroups } from "@/lib/groups";
+import GroupsView from "./GroupsView";
 
 export default async function FriendsPage() {
   const user = await pageUser();
-  const members = getMembers();
+  const groups = getMyGroups(user.id);
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">친구들</h1>
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {members.map((m) => {
-          const visible = m.is_public || m.id === user.id;
-          const card = (
-            <div className="rounded-lg border border-zinc-800 p-4 hover:border-zinc-600">
-              <p className="font-medium">
-                {m.display_name} {m.id === user.id && <span className="text-xs text-zinc-400">(나)</span>}
-              </p>
-              <p className="text-sm text-zinc-400">{visible ? `게임 ${m.game_count}개` : "비공개"}</p>
-            </div>
-          );
-          return <li key={m.id}>{visible ? <Link href={m.id === user.id ? "/" : `/friends/${m.id}`}>{card}</Link> : card}</li>;
-        })}
-      </ul>
+      <div>
+        <h1 className="text-2xl font-bold">친구 · 그룹</h1>
+        <p className="text-sm text-zinc-400">
+          같은 그룹에 있는 사람끼리만 라이브러리와 검색 결과가 보여요. 초대코드를 친구에게 알려주면 가입할 때 그 그룹에 들어와요.
+        </p>
+      </div>
+      <GroupsView groups={groups} userId={user.id} />
     </div>
   );
 }

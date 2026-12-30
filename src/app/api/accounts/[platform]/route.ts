@@ -12,10 +12,16 @@ async function platformOf(ctx: Ctx) {
   return platform;
 }
 
+function accountIdOf(v: unknown): number {
+  const id = Number(v);
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, "계정을 지정하세요.");
+  return id;
+}
+
 /**
  * body.action:
- *  - link   : 계정 연결 (플랫폼별 입력값)
- *  - sync   : 다시 동기화
+ *  - link   : 계정 연결 (플랫폼별 입력값). 스팀은 다른 계정이면 추가로 연결됨
+ *  - sync   : 다시 동기화 { accountId }
  *  - manual : 게임 수동 추가 { titles: string, imageUrl? }
  *  - deleteGame : 수동 추가한 게임 삭제 { gameId }
  */
@@ -28,7 +34,7 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     case "link":
       return NextResponse.json(await linkAccount(user.id, platform, body));
     case "sync":
-      return NextResponse.json(await syncAccount(user.id, platform));
+      return NextResponse.json(await syncAccount(user.id, accountIdOf(body.accountId)));
     case "manual": {
       const titles = String(body.titles ?? "").split(/\r?\n/);
       if (titles.length > 1000) throw new HttpError(400, "한 번에 1000개까지 추가할 수 있습니다.");
@@ -42,8 +48,10 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
   }
 });
 
-export const DELETE = handle(async (_req: Request, ctx: Ctx) => {
+/** 계정 연결 해제: DELETE /api/accounts/{platform}?accountId=123 */
+export const DELETE = handle(async (req: Request, ctx: Ctx) => {
   const user = await requireUser();
-  unlinkAccount(user.id, await platformOf(ctx));
+  await platformOf(ctx);
+  unlinkAccount(user.id, accountIdOf(new URL(req.url).searchParams.get("accountId")));
   return NextResponse.json({ ok: true });
 });

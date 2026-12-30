@@ -36,7 +36,7 @@ export default function SettingsForm({ displayName, isPublic }: { displayName: s
       </form>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" defaultChecked={isPublic} onChange={(e) => save({ isPublic: e.target.checked })} />
-        친구들에게 내 라이브러리 공개
+        같은 그룹 사람들에게 내 라이브러리 공개
       </label>
       <form
         className="flex flex-wrap gap-2"

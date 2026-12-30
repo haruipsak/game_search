@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { formatDate, PLATFORM_INFO, PLATFORM_ORDER } from "@/components/platforms";
 
 type Account = {
+  id: number;
   platform: string;
   display_name: string | null;
   last_synced_at: number | null;
@@ -12,6 +13,9 @@ type Account = {
   game_count: number;
 };
 type ManualGame = { id: number; platform: string; title: string };
+
+/** 계정을 여러 개 연결할 수 있는 플랫폼 (서버의 MULTI_ACCOUNT_PLATFORMS 와 맞출 것) */
+const MULTI_ACCOUNT = ["steam"];
 
 const input = "w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm";
 const btn = "rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50";
@@ -31,6 +35,7 @@ function Guide({ platform, epicAuthUrl }: { platform: string; epicAuthUrl: strin
             <A href="https://steamcommunity.com/my/edit/settings">Steam 개인정보 설정</A>에서 <b>내 프로필</b>과{" "}
             <b>게임 세부 정보</b>를 <b>공개</b>로 바꿔야 불러올 수 있어요.
           </li>
+          <li>스팀 계정이 여러 개면 하나씩 추가하세요. 모든 계정의 게임이 합쳐서 조회돼요.</li>
         </ol>
       );
     case "xbox":
@@ -101,7 +106,9 @@ export default function AccountsView({
   async function call(platform: string, body: Record<string, unknown>, method = "POST") {
     setBusy(platform);
     setMsg((m) => ({ ...m, [platform]: { ok: true, text: "처리 중... (게임이 많으면 1분 정도 걸릴 수 있어요)" } }));
-    const res = await fetch(`/api/accounts/${platform}`, { method, body: method === "POST" ? JSON.stringify(body) : undefined });
+    const url =
+      method === "DELETE" ? `/api/accounts/${platform}?accountId=${body.accountId}` : `/api/accounts/${platform}`;
+    const res = await fetch(url, { method, body: method === "POST" ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     let text = data.error ?? "완료";
@@ -115,7 +122,8 @@ export default function AccountsView({
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {PLATFORM_ORDER.map((p) => {
-        const acc = accounts.find((a) => a.platform === p);
+        const accs = accounts.filter((a) => a.platform === p);
+        const multi = MULTI_ACCOUNT.includes(p);
         const info = PLATFORM_INFO[p];
         const field = FIELDS[p];
         const m = msg[p];
@@ -124,34 +132,53 @@ export default function AccountsView({
             <div className="flex items-center gap-2">
               <span className={`h-3 w-3 rounded-full ${info.color}`} />
               <h2 className="text-lg font-semibold">{info.label}</h2>
-              {acc && (
+              {accs.length > 0 && (
                 <span className="text-sm text-zinc-400">
-                  {acc.display_name && `· ${acc.display_name} `}· 게임 {acc.game_count}개
+                  {accs.length > 1 && `· 계정 ${accs.length}개 `}· 게임 {accs.reduce((s, a) => s + a.game_count, 0)}개
                 </span>
               )}
             </div>
 
-            {acc && p !== "nintendo" && (
-              <div className="space-y-2 text-sm">
-                <p className="text-zinc-400">마지막 동기화: {formatDate(acc.last_synced_at)}</p>
-                {acc.last_error && <p className="text-red-400">⚠ {acc.last_error}</p>}
-                <div className="flex gap-2">
-                  <button disabled={!!busy} onClick={() => call(p, { action: "sync" })} className={`${btn} bg-white text-black`}>
-                    지금 동기화
-                  </button>
-                  <button
-                    disabled={!!busy}
-                    onClick={() => confirm(`${info.label} 연결을 해제하고 게임 목록을 삭제할까요?`) && call(p, {}, "DELETE")}
-                    className={`${btn} border border-zinc-700 text-zinc-300`}
-                  >
-                    연결 해제
-                  </button>
+            {p !== "nintendo" &&
+              accs.map((acc) => (
+                <div key={acc.id} className="space-y-2 rounded-lg bg-zinc-900/60 p-3 text-sm">
+                  <p>
+                    <span className="font-medium text-zinc-100">{acc.display_name ?? info.label}</span>
+                    <span className="text-zinc-400"> · 게임 {acc.game_count}개</span>
+                  </p>
+                  <p className="text-zinc-400">마지막 동기화: {formatDate(acc.last_synced_at)}</p>
+                  {acc.last_error && <p className="text-red-400">⚠ {acc.last_error}</p>}
+                  <div className="flex gap-2">
+                    <button
+                      disabled={!!busy}
+                      onClick={() => call(p, { action: "sync", accountId: acc.id })}
+                      className={`${btn} bg-white text-black`}
+                    >
+                      지금 동기화
+                    </button>
+                    <button
+                      disabled={!!busy}
+                      onClick={() =>
+                        confirm(`${info.label} 계정 '${acc.display_name ?? ""}' 연결을 해제하고 게임 목록을 삭제할까요?`) &&
+                        call(p, { accountId: acc.id }, "DELETE")
+                      }
+                      className={`${btn} border border-zinc-700 text-zinc-300`}
+                    >
+                      연결 해제
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              ))}
 
-            <details open={!acc} className="text-sm text-zinc-300">
-              <summary className="cursor-pointer text-zinc-400">{acc ? "다시 연결 / 안내" : "연결 방법"}</summary>
+            <details open={accs.length === 0} className="text-sm text-zinc-300">
+              {accs.length > 0 && multi ? (
+                <summary className="inline-block cursor-pointer list-none rounded-lg border border-dashed border-zinc-600 px-3 py-1.5 text-zinc-200 hover:border-zinc-400">
+                  + 다른 {info.label} 계정 추가
+                  <span className="ml-1 text-xs text-zinc-500">(여러 계정의 게임이 합쳐서 조회돼요)</span>
+                </summary>
+              ) : (
+                <summary className="cursor-pointer text-zinc-400">{accs.length === 0 ? "연결 방법" : "다시 연결 / 안내"}</summary>
+              )}
               <div className="mt-2 space-y-3">
                 <Guide platform={p} epicAuthUrl={epicAuthUrl} />
                 {field && (

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getDb, tx } from "@/lib/db";
+import { findGroupByCode, maxUsers } from "@/lib/groups";
 import { hashPassword, verifyPassword } from "@/lib/crypto";
 import { createSession, destroySession, HttpError } from "@/lib/auth";
 import { handle, readJson } from "@/lib/api";
@@ -31,15 +32,23 @@ export const POST = handle(async (req: Request) => {
 
   if (body.action === "register") {
     const userCount = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
-    const invite = process.env.INVITE_CODE;
-    // 첫 가입자는 관리자가 되며 초대코드 없이 가입 가능
-    if (userCount > 0 && (!invite || body.inviteCode !== invite)) throw new HttpError(403, "초대코드가 올바르지 않습니다.");
+    if (userCount >= maxUsers()) throw new HttpError(403, "가입 인원이 가득 찼습니다. 관리자에게 문의하세요.");
+    // 첫 가입자는 관리자가 되며 초대코드 없이 가입 가능. 그 외에는 그룹 초대코드가 있어야 가입되고 그 그룹에 들어간다
+    const group = userCount > 0 ? findGroupByCode(body.inviteCode ?? "") : undefined;
+    if (userCount > 0 && !group) throw new HttpError(403, "초대코드가 올바르지 않습니다.");
     if (db.prepare("SELECT 1 FROM users WHERE username = ?").get(username)) throw new HttpError(409, "이미 사용 중인 아이디입니다.");
     const displayName = (body.displayName ?? "").trim().slice(0, 30) || username;
-    const r = db
-      .prepare("INSERT INTO users(username, display_name, password_hash, is_admin, created_at) VALUES(?, ?, ?, ?, ?)")
-      .run(username, displayName, hashPassword(password), userCount === 0 ? 1 : 0, Date.now());
-    await createSession(Number(r.lastInsertRowid));
+    const userId = tx(() => {
+      const r = db
+        .prepare("INSERT INTO users(username, display_name, password_hash, is_admin, created_at) VALUES(?, ?, ?, ?, ?)")
+        .run(username, displayName, hashPassword(password), userCount === 0 ? 1 : 0, Date.now());
+      const id = Number(r.lastInsertRowid);
+      if (group) {
+        db.prepare("INSERT INTO group_members(group_id, user_id, joined_at) VALUES(?, ?, ?)").run(group.id, id, Date.now());
+      }
+      return id;
+    });
+    await createSession(userId);
     return NextResponse.json({ ok: true });
   }
 
