@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { getDb, tx } from "@/lib/db";
 import { findGroupByCode, maxUsers } from "@/lib/groups";
 import { hashPassword, verifyPassword } from "@/lib/crypto";
-import { createSession, destroySession, HttpError } from "@/lib/auth";
+import { createSession, destroySession, HttpError, requireUser } from "@/lib/auth";
 import { handle, readJson } from "@/lib/api";
+import { withdraw } from "@/lib/withdraw";
 
 type Body = {
-  action: "login" | "register" | "logout";
+  action: "login" | "register" | "logout" | "withdraw";
   username?: string;
   password?: string;
   displayName?: string;
@@ -21,6 +22,16 @@ export const POST = handle(async (req: Request) => {
   const db = getDb();
 
   if (body.action === "logout") {
+    await destroySession();
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "withdraw") {
+    const user = await requireUser();
+    withdraw(user, String(body.password ?? ""));
+    // 로그인 실패 기록(접속 IP + 아이디)도 지운다
+    const suffix = `|${user.username.toLowerCase()}`;
+    for (const key of attempts.keys()) if (key.endsWith(suffix)) attempts.delete(key);
     await destroySession();
     return NextResponse.json({ ok: true });
   }
