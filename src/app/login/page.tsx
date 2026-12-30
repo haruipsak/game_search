@@ -2,12 +2,21 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import ConsentDialog from "./ConsentDialog";
 
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [agreed, setAgreed] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  /** 회원가입은 개인정보 안내에 동의한 뒤에만 열린다 */
+  function selectMode(m: "login" | "register") {
+    if (m === "register" && !agreed) return setAsking(true);
+    setMode(m);
+  }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -36,7 +45,7 @@ export default function LoginPage() {
         {(["login", "register"] as const).map((m) => (
           <button
             key={m}
-            onClick={() => setMode(m)}
+            onClick={() => selectMode(m)}
             className={`flex-1 rounded-md py-1.5 text-sm ${mode === m ? "bg-white text-black" : "text-zinc-400"}`}
           >
             {m === "login" ? "로그인" : "회원가입"}
@@ -64,6 +73,16 @@ export default function LoginPage() {
           {busy ? "처리 중..." : mode === "login" ? "로그인" : "가입하기"}
         </button>
       </form>
+      {asking && (
+        <ConsentDialog
+          onAgree={() => {
+            setAgreed(true);
+            setAsking(false);
+            setMode("register");
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </div>
   );
 }
