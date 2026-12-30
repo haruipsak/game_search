@@ -7,6 +7,7 @@ import { AUTH_CODE_URL } from "@/lib/platforms/epic";
 import AccountsView from "./AccountsView";
 import ProfileForm from "./ProfileForm";
 import SettingsForm from "./SettingsForm";
+import WithdrawButton from "./WithdrawButton";
 
 export default async function AccountsPage() {
   const user = await pageUser();
@@ -51,6 +52,11 @@ export default async function AccountsPage() {
           </div>
           <span className="text-zinc-500">→</span>
         </Link>
+      )}
+      {user.is_admin ? (
+        <p className="text-sm text-zinc-500">사이트 관리자는 탈퇴할 수 없어요.</p>
+      ) : (
+        <WithdrawButton />
       )}
     </div>
   );

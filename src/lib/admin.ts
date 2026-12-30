@@ -4,6 +4,7 @@ import { getDb, plain, tx } from "./db";
 import { maxUsers } from "./groups";
 import { pageUser } from "./page";
 import { HttpError, type User } from "./auth";
+import { deleteUserData } from "./withdraw";
 
 /** 사이트 관리자(첫 가입자) 전용 페이지용. 관리자가 아니면 페이지가 없는 것처럼 404 */
 export async function pageAdmin(): Promise<User> {
@@ -151,8 +152,7 @@ export function adminDeleteGroup(groupId: number) {
 }
 
 /**
- * 가입자 삭제. 연결 계정·게임·세션·프로필이 모두 지워진다 (되돌릴 수 없음).
- * 이 사람이 만든 그룹은 가장 먼저 들어온 다른 멤버에게 넘기고, 남는 멤버가 없으면 그룹을 지운다
+ * 가입자 삭제. 지우는 범위는 본인 탈퇴와 같다 (withdraw.ts 의 deleteUserData)
  */
 export function adminDeleteUser(adminId: number, userId: number) {
   if (userId === adminId) throw new HttpError(400, "자기 자신은 삭제할 수 없어요.");
@@ -162,20 +162,6 @@ export function adminDeleteUser(adminId: number, userId: number) {
     if (!target) throw new HttpError(404, "없는 가입자예요.");
     if (target.is_admin) throw new HttpError(400, "사이트 관리자는 삭제할 수 없어요.");
 
-    const owned = db.prepare("SELECT id FROM share_groups WHERE owner_id = ?").all(userId) as { id: number }[];
-    for (const { id } of owned) {
-      const next = db
-        .prepare("SELECT user_id FROM group_members WHERE group_id = ? AND user_id <> ? ORDER BY joined_at LIMIT 1")
-        .get(id, userId) as { user_id: number } | undefined;
-      if (next) {
-        db.prepare("UPDATE share_groups SET owner_id = ? WHERE id = ?").run(next.user_id, id);
-        db.prepare("UPDATE group_members SET is_manager = 0 WHERE group_id = ? AND user_id = ?").run(id, next.user_id);
-      } else {
-        db.prepare("DELETE FROM share_groups WHERE id = ?").run(id);
-      }
-    }
-    db.prepare("DELETE FROM users WHERE id = ?").run(userId);
-    // 이 사람만 남아 있던 그룹(만든 사람은 이미 나간 경우)은 빈 그룹이 되므로 정리
-    db.prepare("DELETE FROM share_groups WHERE id NOT IN (SELECT DISTINCT group_id FROM group_members)").run();
+    deleteUserData(userId);
   });
 }
