@@ -1,6 +1,7 @@
 import "server-only";
 import { getDb, plain, tx } from "./db";
 import { HttpError } from "./auth";
+import { firstFrameGif, gifSize, MAX_GIF_BYTES, MAX_GIF_SIDE } from "./gif";
 
 /**
  * 게임 닉네임 / 친구 추가 정보. 라이브러리 공개 여부와 상관없이 같은 그룹 사람에게 항상 공유된다.
@@ -13,7 +14,7 @@ export type GamerTags = Partial<Record<GamerTagKey, string>>;
 export const MAX_FAVORITES = 6;
 const MAX_BIO = 100;
 const MAX_TAG = 40;
-/** 브라우저에서 256x256 으로 줄여서 올리므로 보통 20~40KB. 넉넉히 300KB 까지 허용 */
+/** 브라우저에서 256x256 으로 줄여서 올리므로 보통 20~40KB. 넉넉히 300KB 까지 허용 (움직이는 GIF 는 원본 그대로라 MAX_GIF_BYTES) */
 const MAX_AVATAR_BYTES = 300 * 1024;
 
 export type FavoriteGame = { title_norm: string; title: string; image_url: string | null };
@@ -108,19 +109,29 @@ export function normalizeDiscordInvite(v: string): string {
 }
 
 /** 확장자나 Content-Type 이 아니라 파일 앞부분(매직 바이트)으로 실제 이미지 형식을 판별 */
-function sniffImage(b: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | null {
+function sniffImage(b: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | "image/gif" | null {
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
   if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
   const ascii = (s: number, e: number) => String.fromCharCode(...b.subarray(s, e));
   if (b.length > 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  if (b.length > 13 && (ascii(0, 6) === "GIF89a" || ascii(0, 6) === "GIF87a")) return "image/gif";
   return null;
 }
 
 export function setAvatar(userId: number, bytes: Uint8Array) {
   if (bytes.length === 0) throw new HttpError(400, "사진 파일이 비어 있어요.");
-  if (bytes.length > MAX_AVATAR_BYTES) throw new HttpError(400, "사진이 너무 커요. 다른 사진을 골라주세요.");
   const type = sniffImage(bytes);
-  if (!type) throw new HttpError(400, "JPG, PNG, WebP 사진만 올릴 수 있어요.");
+  if (!type) throw new HttpError(400, "JPG, PNG, WebP, GIF 사진만 올릴 수 있어요.");
+  if (type === "image/gif") {
+    if (bytes.length > MAX_GIF_BYTES) throw new HttpError(400, "GIF는 2MB까지 올릴 수 있어요.");
+    const { width, height } = gifSize(bytes);
+    if (!width || !height || !firstFrameGif(bytes)) throw new HttpError(400, "이 GIF는 읽을 수 없어요. 다른 파일로 골라주세요.");
+    if (width > MAX_GIF_SIDE || height > MAX_GIF_SIDE) {
+      throw new HttpError(400, `GIF는 가로세로 ${MAX_GIF_SIDE}픽셀까지 올릴 수 있어요.`);
+    }
+  } else if (bytes.length > MAX_AVATAR_BYTES) {
+    throw new HttpError(400, "사진이 너무 커요. 다른 사진을 골라주세요.");
+  }
   getDb()
     .prepare("UPDATE users SET avatar = ?, avatar_type = ?, avatar_updated_at = ? WHERE id = ?")
     .run(bytes, type, Date.now(), userId);
