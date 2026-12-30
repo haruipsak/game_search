@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { pageUser } from "@/lib/page";
 import { getAccounts } from "@/lib/queries";
 import { getDb, plain } from "@/lib/db";
@@ -39,6 +40,18 @@ export default async function AccountsPage() {
         games={games}
       />
       <SettingsForm displayName={user.display_name} isPublic={!!user.is_public} />
+      {!!user.is_admin && (
+        <Link
+          href="/accounts/admin"
+          className="flex items-center justify-between rounded-xl border border-zinc-800 p-4 hover:border-zinc-600"
+        >
+          <div>
+            <p className="font-semibold">관리자 페이지</p>
+            <p className="text-sm text-zinc-400">가입자, 그룹, 그룹 멤버를 한눈에 봐요. 사이트 관리자에게만 보여요.</p>
+          </div>
+          <span className="text-zinc-500">→</span>
+        </Link>
+      )}
     </div>
   );
 }

@@ -2,12 +2,12 @@ import { getCurrentUser } from "@/lib/auth";
 import { sharesGroup } from "@/lib/groups";
 import { getAvatar } from "@/lib/profile";
 
-/** 프로필 사진. 본인이거나 같은 그룹 사람만 볼 수 있다 (그 외에는 사진이 없는 것처럼 404) */
+/** 프로필 사진. 본인, 같은 그룹 사람, 사이트 관리자(관리자 페이지용)만 볼 수 있다 (그 외에는 사진이 없는 것처럼 404) */
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const viewer = await getCurrentUser();
   const id = Number((await ctx.params).id);
   const notFound = () => new Response(null, { status: 404 });
-  if (!viewer || !Number.isInteger(id) || !sharesGroup(viewer.id, id)) return notFound();
+  if (!viewer || !Number.isInteger(id) || (!viewer.is_admin && !sharesGroup(viewer.id, id))) return notFound();
   const a = getAvatar(id);
   if (!a) return notFound();
   return new Response(Buffer.from(a.data), {
