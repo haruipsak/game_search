@@ -1,7 +1,10 @@
 services:
   game-search:
-    build: .
-    image: game-search:latest
+    # GitHub Actions 가 main 에 push 될 때마다 빌드해서 올리는 이미지 (.github/workflows/docker-image.yml)
+    # NAS 에서는 빌드하지 않고 이 이미지를 받아서 실행만 한다
+    image: ghcr.io/haruipsak/game_search:latest
+    # 시작할 때마다 새 이미지가 있는지 확인해서 받아온다
+    pull_policy: always
     container_name: game-search
     restart: unless-stopped
     ports:
@@ -10,16 +13,5 @@ services:
     volumes:
       # 시놀로지 공유폴더 경로 (DB가 여기 저장됨, 백업 대상)
       - ./data:/app/data
-    # 시놀로지에서 볼륨 권한 문제 시: NAS 사용자 UID:GID 로 바꾸세요 (예: "1026:100")
-    # user: "1026:100"
-
-  # DuckDNS IP 자동 갱신 (공유기 공인 IP가 바뀌어도 도메인 유지)
-  duckdns:
-    image: lscr.io/linuxserver/duckdns:latest
-    container_name: duckdns
-    restart: unless-stopped
-    environment:
-      - SUBDOMAINS=${DUCKDNS_SUBDOMAIN}
-      - TOKEN=${DUCKDNS_TOKEN}
-      - TZ=Asia/Seoul
-      - LOG_FILE=false
+    # 컨테이너를 NAS 사용자 권한으로 실행 (data 폴더 쓰기 권한 문제 방지). SSH 에서 `id` 로 확인한 UID:GID
+    user: "1026:100"
