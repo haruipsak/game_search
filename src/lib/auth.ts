@@ -12,6 +12,8 @@ export type User = {
   display_name: string;
   is_admin: number;
   is_public: number;
+  /** 프로필 사진을 올린 시각 (없으면 null). 사진 주소의 캐시 무효화용 */
+  avatar_updated_at: number | null;
 };
 
 async function isHttps(): Promise<boolean> {
@@ -48,7 +50,7 @@ export async function getCurrentUser(): Promise<User | null> {
   if (!token) return null;
   const row = getDb()
     .prepare(
-      `SELECT u.id, u.username, u.display_name, u.is_admin, u.is_public
+      `SELECT u.id, u.username, u.display_name, u.is_admin, u.is_public, u.avatar_updated_at
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > ?`,
     )

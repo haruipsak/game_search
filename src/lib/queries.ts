@@ -66,7 +66,7 @@ export type OwnerHit = {
   title_norm: string;
   title: string;
   image_url: string | null;
-  owners: { userId: number; name: string; platform: string; playtime: number | null }[];
+  owners: { userId: number; name: string; platform: string; playtime: number | null; avatar: number | null }[];
   in_gamepass: boolean;
 };
 
@@ -76,7 +76,7 @@ export function searchOwners(query: string, viewerId: number): OwnerHit[] {
   if (!q) return [];
   const rows = getDb()
     .prepare(
-      `SELECT g.title_norm, g.title, g.image_url, g.platform, g.playtime_minutes, u.id AS user_id, u.display_name
+      `SELECT g.title_norm, g.title, g.image_url, g.platform, g.playtime_minutes, u.id AS user_id, u.display_name, u.avatar_updated_at
        FROM games g JOIN users u ON u.id = g.user_id
        WHERE ${visibleUserSql("u")} AND g.title LIKE ? ESCAPE '\\'
        ORDER BY g.title COLLATE NOCASE LIMIT 2000`,
@@ -89,6 +89,7 @@ export function searchOwners(query: string, viewerId: number): OwnerHit[] {
     playtime_minutes: number | null;
     user_id: number;
     display_name: string;
+    avatar_updated_at: number | null;
   }[];
 
   const gp = new Set(
@@ -102,7 +103,13 @@ export function searchOwners(query: string, viewerId: number): OwnerHit[] {
       map.set(r.title_norm, hit);
     }
     if (!hit.image_url && r.image_url) hit.image_url = r.image_url;
-    hit.owners.push({ userId: r.user_id, name: r.display_name, platform: r.platform, playtime: r.playtime_minutes });
+    hit.owners.push({
+      userId: r.user_id,
+      name: r.display_name,
+      platform: r.platform,
+      playtime: r.playtime_minutes,
+      avatar: r.avatar_updated_at,
+    });
   }
   // 같은 사람이 여러 계정에 갖고 있어도 한 명으로 센다
   const people = (h: OwnerHit) => new Set(h.owners.map((o) => o.userId)).size;

@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { User } from "@/lib/auth";
 import LogoutButton from "./LogoutButton";
+import Avatar from "./Avatar";
 
 const LINKS = [
-  { href: "/", label: "내 라이브러리" },
+  { href: "/", label: "내 서재" },
   { href: "/search", label: "누가 갖고 있지?" },
   { href: "/friends", label: "친구 · 그룹" },
   { href: "/gamepass", label: "Game Pass" },
-  { href: "/accounts", label: "계정 연결" },
+  { href: "/accounts", label: "계정 · 설정" },
 ];
 
 export default function Nav({ user }: { user: User }) {
@@ -22,7 +23,10 @@ export default function Nav({ user }: { user: User }) {
             {l.label}
           </Link>
         ))}
-        <span className="ml-auto text-sm text-zinc-400">{user.display_name}</span>
+        <Link href="/" className="ml-auto flex items-center gap-2 text-sm text-zinc-400 hover:text-white">
+          <Avatar userId={user.id} name={user.display_name} updatedAt={user.avatar_updated_at} size={24} />
+          {user.display_name}
+        </Link>
         <LogoutButton />
       </nav>
     </header>

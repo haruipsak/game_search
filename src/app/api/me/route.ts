@@ -3,11 +3,15 @@ import { getDb } from "@/lib/db";
 import { HttpError, requireUser } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/crypto";
 import { handle, readJson } from "@/lib/api";
+import { updateProfile, type ProfileInput } from "@/lib/profile";
 
-/** 내 정보 수정: 표시이름, 라이브러리 공개 여부, 비밀번호 */
+/** 내 정보 수정: 표시이름, 라이브러리 공개 여부, 비밀번호, 프로필(소개·게임 닉네임·자주 하는 게임) */
 export const PATCH = handle(async (req: Request) => {
   const user = await requireUser();
-  const body = await readJson<{ displayName?: string; isPublic?: boolean; currentPassword?: string; newPassword?: string }>(req);
+  const body = await readJson<
+    { displayName?: string; isPublic?: boolean; currentPassword?: string; newPassword?: string } & ProfileInput
+  >(req);
+  updateProfile(user.id, body); // 소개, 게임 닉네임, 자주 하는 게임 (들어온 항목만 바뀜)
   const db = getDb();
 
   if (typeof body.displayName === "string") {

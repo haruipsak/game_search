@@ -1,7 +1,17 @@
 import { NextResponse } from "next/server";
 import { HttpError, requireUser } from "@/lib/auth";
 import { handle, readJson } from "@/lib/api";
-import { createGroup, joinGroup, leaveGroup, regenerateCode } from "@/lib/groups";
+import {
+  createGroup,
+  isPermission,
+  joinGroup,
+  kickMember,
+  leaveGroup,
+  regenerateCode,
+  setGroupDiscord,
+  setMemberPermission,
+  unbanMember,
+} from "@/lib/groups";
 
 /**
  * body.action:
@@ -9,11 +19,25 @@ import { createGroup, joinGroup, leaveGroup, regenerateCode } from "@/lib/groups
  *  - join       : 초대코드로 참여 { code }
  *  - leave      : 그룹 나가기 { groupId }
  *  - regenerate : 초대코드 재발급 (만든 사람만) { groupId }
+ *  - discord    : Discord 서버 초대 링크 등록/삭제 (만든 사람 또는 권한 받은 그룹원) { groupId, invite }
+ *  - perm       : 그룹원에게 권한 주기/빼기 (만든 사람만) { groupId, userId, perm: "discord" | "kick", allow }
+ *  - kick       : 그룹원 내보내기 (만든 사람 또는 내보내기 권한 받은 그룹원) { groupId, userId }
+ *  - unban      : 내보낸 사람 차단 해제 (만든 사람만) { groupId, userId }
  */
 export const POST = handle(async (req: Request) => {
   const user = await requireUser();
-  const body = await readJson<{ action?: string; name?: string; code?: string; groupId?: number }>(req);
+  const body = await readJson<{
+    action?: string;
+    name?: string;
+    code?: string;
+    groupId?: number;
+    invite?: string;
+    userId?: number;
+    perm?: string;
+    allow?: boolean;
+  }>(req);
   const groupId = Number(body.groupId);
+  const targetId = Number(body.userId);
 
   switch (body.action) {
     case "create":
@@ -25,6 +49,19 @@ export const POST = handle(async (req: Request) => {
       return NextResponse.json({ ok: true });
     case "regenerate":
       regenerateCode(user.id, groupId);
+      return NextResponse.json({ ok: true });
+    case "discord":
+      setGroupDiscord(user.id, groupId, String(body.invite ?? ""));
+      return NextResponse.json({ ok: true });
+    case "perm":
+      if (!isPermission(body.perm)) throw new HttpError(400, "알 수 없는 권한입니다.");
+      setMemberPermission(user.id, groupId, targetId, body.perm, body.allow === true);
+      return NextResponse.json({ ok: true });
+    case "kick":
+      kickMember(user.id, groupId, targetId);
+      return NextResponse.json({ ok: true });
+    case "unban":
+      unbanMember(user.id, groupId, targetId);
       return NextResponse.json({ ok: true });
     default:
       throw new HttpError(400, "알 수 없는 요청입니다.");

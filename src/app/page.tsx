@@ -1,5 +1,7 @@
 import Link from "next/link";
 import LibraryView from "@/components/LibraryView";
+import ProfileCard from "@/components/ProfileCard";
+import { getProfile } from "@/lib/profile";
 import { pageUser } from "@/lib/page";
 import { getAccounts, getLibrary } from "@/lib/queries";
 
@@ -10,7 +12,8 @@ export default async function Home() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">내 라이브러리</h1>
+      <ProfileCard userId={user.id} name={user.display_name} profile={getProfile(user.id)} editable />
+      <h1 className="text-2xl font-bold">내 서재</h1>
       {accounts.length === 0 ? (
         <div className="rounded-lg border border-zinc-800 p-8 text-center">
           <p className="mb-3 text-zinc-300">아직 연결된 플랫폼이 없어요.</p>

@@ -1,6 +1,7 @@
 import { pageUser } from "@/lib/page";
 import { searchOwners } from "@/lib/queries";
 import { formatPlaytime, PlatformBadge } from "@/components/platforms";
+import Avatar from "@/components/Avatar";
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const user = await pageUser();
@@ -26,9 +27,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
       <ul className="space-y-2">
         {hits.map((h) => {
-          const byUser = new Map<number, { name: string; platforms: string[]; playtime: number }>();
+          const byUser = new Map<number, { id: number; name: string; avatar: number | null; platforms: string[]; playtime: number }>();
           for (const o of h.owners) {
-            const e = byUser.get(o.userId) ?? { name: o.name, platforms: [], playtime: 0 };
+            const e = byUser.get(o.userId) ?? { id: o.userId, name: o.name, avatar: o.avatar, platforms: [], playtime: 0 };
             if (!e.platforms.includes(o.platform)) e.platforms.push(o.platform);
             e.playtime += o.playtime ?? 0;
             byUser.set(o.userId, e);
@@ -50,7 +51,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 </p>
                 <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                   {[...byUser.values()].map((u) => (
-                    <li key={u.name} className="flex items-center gap-1">
+                    <li key={u.id} className="flex items-center gap-1.5">
+                      <Avatar userId={u.id} name={u.name} updatedAt={u.avatar} size={20} />
                       <span className="text-zinc-200">{u.name}</span>
                       {u.platforms.map((p) => (
                         <PlatformBadge key={p} platform={p} />

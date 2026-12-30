@@ -87,7 +87,51 @@ CREATE TABLE IF NOT EXISTS group_members (
   PRIMARY KEY (group_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS group_members_user ON group_members(user_id);
+
+-- 그룹에서 내보낸 사람. 같은 초대코드로 다시 들어오지 못하게 막는다 (그룹을 만든 사람이 해제 가능)
+CREATE TABLE IF NOT EXISTS group_bans (
+  group_id INTEGER NOT NULL REFERENCES share_groups(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  banned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  banned_at INTEGER NOT NULL,
+  PRIMARY KEY (group_id, user_id)
+);
+
+-- 프로필의 '자주 하는 게임'. 여러 플랫폼에 있는 같은 게임을 하나로 보려고 title_norm 으로 저장
+CREATE TABLE IF NOT EXISTS user_favorites (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title_norm TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  PRIMARY KEY (user_id, title_norm)
+);
 `;
+
+/** 기존 DB 에 나중에 추가된 컬럼 (테이블 → 컬럼 → 타입) */
+const ADDED_COLUMNS: Record<string, Record<string, string>> = {
+  users: {
+    bio: "TEXT",
+    gamer_tags: "TEXT", // JSON: { steam, xbox, psn, nintendo, discord }
+    avatar: "BLOB",
+    avatar_type: "TEXT",
+    avatar_updated_at: "INTEGER",
+  },
+  share_groups: {
+    discord_invite: "TEXT", // 그룹의 Discord 서버 초대 링크 (https://discord.gg/xxxx)
+  },
+  group_members: {
+    can_manage_discord: "INTEGER NOT NULL DEFAULT 0", // 그룹을 만든 사람이 준 Discord 링크 변경 권한
+    can_kick: "INTEGER NOT NULL DEFAULT 0", // 그룹을 만든 사람이 준 멤버 내보내기 권한
+  },
+};
+
+function addMissingColumns(d: DatabaseSync) {
+  for (const [table, cols] of Object.entries(ADDED_COLUMNS)) {
+    const have = new Set((d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
+    for (const [name, type] of Object.entries(cols)) {
+      if (!have.has(name)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    }
+  }
+}
 
 export function getDb(): DatabaseSync {
   if (db) return db;
@@ -97,6 +141,7 @@ export function getDb(): DatabaseSync {
   migrateMultiAccount(db);
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  addMissingColumns(db);
   initDefaultGroup(db);
   return db;
 }
