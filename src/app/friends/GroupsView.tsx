@@ -73,11 +73,24 @@ export default function GroupsView({ groups, userId }: { groups: MyGroup[]; user
         </p>
       )}
 
-      {groups.map((g) => (
+      {groups.map((g) => {
+        const owner = g.members.find((m) => m.is_owner);
+        return (
         <section key={g.id} className="space-y-3 rounded-xl border border-zinc-800 p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">{g.name}</h2>
             <span className="text-sm text-zinc-400">· {g.members.length}명</span>
+            {owner && (
+              <Link
+                href={owner.id === userId ? "/" : `/friends/${owner.id}`}
+                className="flex items-center gap-1.5 rounded-full border border-zinc-800 py-0.5 pr-2.5 pl-0.5 text-xs text-zinc-300 hover:border-zinc-600"
+              >
+                <Avatar userId={owner.id} name={owner.display_name} updatedAt={owner.avatar_updated_at} size={20} />
+                <span className="text-zinc-500">만든 사람</span>
+                {owner.display_name}
+                {owner.id === userId && <span className="text-zinc-500">(나)</span>}
+              </Link>
+            )}
             {g.discord_invite && (
               <a
                 href={g.discord_invite}
@@ -152,7 +165,8 @@ export default function GroupsView({ groups, userId }: { groups: MyGroup[]; user
           </ul>
 
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -161,14 +175,17 @@ type Call = (body: Record<string, unknown>, okText: string) => Promise<boolean>;
 
 /** 그룹 관리 (만든 사람·관리자에게만 보임). 접었다 펼 수 있다 */
 function ManagePanel({ g, userId, busy, call }: { g: MyGroup; userId: number; busy: boolean; call: Call }) {
-  // 만든 사람은 모든 멤버(관리자 지정용), 관리자는 내보낼 수 있는 멤버만
-  const others = g.members.filter((m) => m.id !== userId && (g.is_owner || g.kickable_ids.includes(m.id)));
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const managers = g.members.filter((m) => m.is_manager);
+  // 검색 대상: 만든 사람은 나를 뺀 모든 멤버(관리자 설정용), 관리자는 내보낼 수 있는 멤버만
+  const candidates = g.members.filter((m) => m.id !== userId && !m.is_owner && (g.is_owner || g.kickable_ids.includes(m.id)));
+  const found = q ? candidates.filter((m) => m.display_name.toLowerCase().includes(q)).slice(0, 20) : [];
   return (
     <details className="group/manage rounded-lg border border-zinc-800 bg-zinc-900/40 text-sm">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-zinc-300 select-none [&::-webkit-details-marker]:hidden">
         <span className="inline-block text-[10px] text-zinc-500 transition-transform group-open/manage:rotate-90">▶</span>
         그룹 관리
-        <span className="text-xs text-zinc-500">{g.is_owner ? "만든 사람" : "관리자"}</span>
       </summary>
 
       <div className="space-y-4 border-t border-zinc-800 px-3 py-3">
@@ -216,47 +233,85 @@ function ManagePanel({ g, userId, busy, call }: { g: MyGroup; userId: number; bu
           </p>
         </form>
 
-        {others.length > 0 && (
+        {g.is_owner && (
           <div className="space-y-1">
-            <p className="text-xs text-zinc-400">
-              멤버 관리{g.is_owner && " · 관리자는 그룹 이름·Discord 링크를 바꾸고 일반 멤버를 내보낼 수 있어요"}
-            </p>
-            <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
-              {others.map((m) => (
-                <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                  <span className="min-w-0 flex-1 truncate">{m.display_name}</span>
-                  {g.is_owner && (
-                    <label className="flex items-center gap-1.5 text-xs text-zinc-300">
-                      <input
-                        type="checkbox"
-                        disabled={busy}
-                        checked={m.is_manager}
-                        onChange={(e) =>
-                          call(
-                            { action: "manager", groupId: g.id, userId: m.id, allow: e.target.checked },
-                            e.target.checked ? `${m.display_name}님을 관리자로 정했어요.` : `${m.display_name}님의 관리자 권한을 뺐어요.`,
-                          )
-                        }
-                      />
-                      관리자
-                    </label>
-                  )}
-                  {g.kickable_ids.includes(m.id) && (
+            <p className="text-xs text-zinc-400">관리자 · 그룹 이름·Discord 링크를 바꾸고 일반 멤버를 내보낼 수 있어요</p>
+            {managers.length === 0 ? (
+              <p className="text-xs text-zinc-500">아직 관리자가 없어요. 아래에서 멤버를 찾아 관리자로 설정하세요.</p>
+            ) : (
+              <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+                {managers.map((m) => (
+                  <MemberRow key={m.id} m={m}>
                     <button
                       disabled={busy}
                       onClick={() =>
-                        confirm(
-                          `${m.display_name}님을 '${g.name}' 그룹에서 내보낼까요?\n내보낸 사람은 이 그룹 초대코드로 다시 들어올 수 없어요.`,
-                        ) && call({ action: "kick", groupId: g.id, userId: m.id }, `${m.display_name}님을 내보냈어요.`)
+                        confirm(`${m.display_name}님을 관리자에서 해제하시겠습니까?`) &&
+                        call({ action: "manager", groupId: g.id, userId: m.id, allow: false }, `${m.display_name}님을 관리자에서 해제했어요.`)
                       }
-                      className="text-xs text-red-400 hover:text-orange-300 disabled:opacity-50"
+                      className="text-xs text-zinc-400 hover:text-white disabled:opacity-50"
                     >
-                      그룹에서 내보내기
+                      관리자 해제
                     </button>
-                  )}
-                </li>
+                  </MemberRow>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {candidates.length > 0 && (
+          <div className="space-y-1">
+            <label className="text-xs text-zinc-400" htmlFor={`member-search-${g.id}`}>
+              멤버 찾기{g.is_owner ? " · 관리자 설정, 내보내기" : " · 내보내기"}
+            </label>
+            <input
+              id={`member-search-${g.id}`}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="이름으로 검색"
+              autoComplete="off"
+              className={`${input} w-full`}
+            />
+            {q &&
+              (found.length === 0 ? (
+                <p className="text-xs text-zinc-500">&apos;{query.trim()}&apos;(이)라는 멤버가 없어요.</p>
+              ) : (
+                <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+                  {found.map((m) => (
+                    <MemberRow key={m.id} m={m}>
+                      {g.is_owner && !m.is_manager && (
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            confirm(
+                              `${m.display_name}님을 관리자로 설정하시겠습니까?\n그룹 이름·Discord 링크를 바꾸고 일반 멤버를 내보낼 수 있게 돼요.`,
+                            ) &&
+                            call({ action: "manager", groupId: g.id, userId: m.id, allow: true }, `${m.display_name}님을 관리자로 설정했어요.`)
+                          }
+                          className="text-xs text-amber-400 hover:text-amber-200 disabled:opacity-50"
+                        >
+                          관리자로 설정
+                        </button>
+                      )}
+                      {m.is_manager && <span className="text-xs text-zinc-500">관리자</span>}
+                      {g.kickable_ids.includes(m.id) && (
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            confirm(
+                              `${m.display_name}님을 '${g.name}' 그룹에서 내보낼까요?\n내보낸 사람은 이 그룹 초대코드로 다시 들어올 수 없어요.`,
+                            ) && call({ action: "kick", groupId: g.id, userId: m.id }, `${m.display_name}님을 내보냈어요.`)
+                          }
+                          className="text-xs text-red-400 hover:text-orange-300 disabled:opacity-50"
+                        >
+                          그룹에서 내보내기
+                        </button>
+                      )}
+                    </MemberRow>
+                  ))}
+                </ul>
               ))}
-            </ul>
           </div>
         )}
 
@@ -284,5 +339,18 @@ function ManagePanel({ g, userId, busy, call }: { g: MyGroup; userId: number; bu
         )}
       </div>
     </details>
+  );
+}
+
+/** 관리 패널의 멤버 한 줄 (프로필 사진 + 이름 + 오른쪽 버튼들) */
+function MemberRow({ m, children }: { m: MyGroup["members"][number]; children: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <Avatar userId={m.id} name={m.display_name} updatedAt={m.avatar_updated_at} size={24} />
+        <span className="truncate">{m.display_name}</span>
+      </span>
+      {children}
+    </li>
   );
 }
