@@ -7,12 +7,13 @@ import { useRouter } from "next/navigation";
 function useAdminCall() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  async function run(body: Record<string, unknown>, okText: string) {
+  async function run(body: Record<string, unknown>, okText?: string) {
     setBusy(true);
     const res = await fetch("/api/admin", { method: "POST", body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
-    alert(res.ok ? okText : (data.error ?? "실패했어요."));
+    if (!res.ok) alert(data.error ?? "실패했어요.");
+    else if (okText) alert(okText);
     if (res.ok) router.refresh();
   }
   return { busy, run };
@@ -30,6 +31,28 @@ function confirmByTyping(message: string, expected: string): boolean {
 }
 
 const danger = "text-xs text-red-400 hover:text-orange-300 disabled:opacity-50";
+
+export function FeedbackActions({ id, done }: { id: number; done: boolean }) {
+  const { busy, run } = useAdminCall();
+  return (
+    <span className="flex shrink-0 gap-3">
+      <button
+        disabled={busy}
+        className="text-xs text-sky-400 hover:text-sky-300 disabled:opacity-50"
+        onClick={() => run({ action: "feedbackDone", feedbackId: id, done: !done })}
+      >
+        {done ? "확인 취소" : "확인함"}
+      </button>
+      <button
+        disabled={busy}
+        className={danger}
+        onClick={() => confirm("이 의견을 삭제할까요? 되돌릴 수 없어요.") && run({ action: "deleteFeedback", feedbackId: id })}
+      >
+        삭제
+      </button>
+    </span>
+  );
+}
 
 export function DeleteUserButton({ id, username, displayName, ownedGroups }: {
   id: number;

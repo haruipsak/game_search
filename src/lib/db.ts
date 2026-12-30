@@ -104,6 +104,17 @@ CREATE TABLE IF NOT EXISTS user_favorites (
   position INTEGER NOT NULL,
   PRIMARY KEY (user_id, title_norm)
 );
+
+-- 개발자(사이트 관리자)에게 보낸 의견. 탈퇴하면 같이 지워진다
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS feedback_user ON feedback(user_id, created_at);
 `;
 
 /** 기존 DB 에 나중에 추가된 컬럼 (테이블 → 컬럼 → 타입) */

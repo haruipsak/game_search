@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import "./globals.css";
 import Nav from "@/components/Nav";
 import { getCurrentUser } from "@/lib/auth";
@@ -17,6 +18,14 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body className="min-h-screen bg-zinc-950 text-zinc-100 antialiased">
         {user && <Nav user={user} />}
         <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+        {user && (
+          <footer className="mx-auto max-w-7xl px-4 pt-4 pb-8 text-sm text-zinc-500">
+            불편한 점이나 바라는 점이 있나요?{" "}
+            <Link href="/feedback" className="text-zinc-300 underline hover:text-white">
+              의견 보내기
+            </Link>
+          </footer>
+        )}
       </body>
     </html>
   );

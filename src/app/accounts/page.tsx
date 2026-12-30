@@ -3,6 +3,7 @@ import { pageUser } from "@/lib/page";
 import { getAccounts } from "@/lib/queries";
 import { getDb, plain } from "@/lib/db";
 import { getProfile } from "@/lib/profile";
+import { countNewFeedback } from "@/lib/feedback";
 import { AUTH_CODE_URL } from "@/lib/platforms/epic";
 import AccountsView from "./AccountsView";
 import ProfileForm from "./ProfileForm";
@@ -21,6 +22,7 @@ export default async function AccountsPage() {
     .prepare("SELECT title_norm, MIN(title) AS title FROM games WHERE user_id = ? GROUP BY title_norm ORDER BY title COLLATE NOCASE")
     .all(user.id).map(plain) as { title_norm: string; title: string }[];
   const profile = getProfile(user.id);
+  const newFeedback = user.is_admin ? countNewFeedback() : 0;
 
   return (
     <div className="space-y-8">
@@ -47,8 +49,11 @@ export default async function AccountsPage() {
           className="flex items-center justify-between rounded-xl border border-zinc-800 p-4 hover:border-zinc-600"
         >
           <div>
-            <p className="font-semibold">관리자 페이지</p>
-            <p className="text-sm text-zinc-400">가입자, 그룹, 그룹 멤버를 한눈에 봐요. 사이트 관리자에게만 보여요.</p>
+            <p className="font-semibold">
+              관리자 페이지
+              {newFeedback > 0 && <span className="ml-2 rounded-full bg-sky-600 px-2 py-0.5 text-xs">새 의견 {newFeedback}</span>}
+            </p>
+            <p className="text-sm text-zinc-400">가입자, 그룹, 받은 의견을 한눈에 봐요. 사이트 관리자에게만 보여요.</p>
           </div>
           <span className="text-zinc-500">→</span>
         </Link>
