@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { MyGroup } from "@/lib/groups";
 import Avatar from "@/components/Avatar";
 import GamerTags from "@/components/GamerTags";
+import { copyText } from "@/lib/clipboard";
 
 /** 그룹을 만든 사람이 그룹원에게 줄 수 있는 권한 */
 const PERMS = [
@@ -32,10 +33,9 @@ export default function GroupsView({ groups, userId }: { groups: MyGroup[]; user
   }
 
   async function copy(code: string) {
-    try {
-      await navigator.clipboard.writeText(code);
+    if (await copyText(code)) {
       setMsg({ ok: true, text: `초대코드 ${code} 를 복사했어요.` });
-    } catch {
+    } else {
       setMsg({ ok: false, text: "복사하지 못했어요. 코드를 직접 선택해서 복사해 주세요." });
     }
   }

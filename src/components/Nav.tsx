@@ -6,9 +6,9 @@ import Avatar from "./Avatar";
 const LINKS = [
   { href: "/", label: "내 서재" },
   { href: "/search", label: "누가 갖고 있지?" },
-  { href: "/friends", label: "친구 · 그룹" },
+  { href: "/friends", label: "그룹" },
   { href: "/gamepass", label: "Game Pass" },
-  { href: "/accounts", label: "계정 · 설정" },
+  { href: "/accounts", label: "설정" },
 ];
 
 export default function Nav({ user }: { user: User }) {

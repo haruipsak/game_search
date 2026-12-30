@@ -23,7 +23,7 @@ export default async function AccountsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">계정 · 설정</h1>
+        <h1 className="text-2xl font-bold">설정</h1>
         <p className="text-sm text-zinc-400">
           입력한 토큰/키는 서버에 암호화되어 저장되며, 라이브러리를 불러오는 용도로만 사용돼요.
         </p>

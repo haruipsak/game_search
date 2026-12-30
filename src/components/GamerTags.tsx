@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { PLATFORM_INFO } from "./platforms";
+import { copyText } from "@/lib/clipboard";
 
 export type Tags = Partial<Record<"steam" | "xbox" | "psn" | "nintendo" | "discord", string>>;
 
@@ -20,12 +21,9 @@ export default function GamerTags({ tags, compact }: { tags: Tags; compact?: boo
   if (items.length === 0) return null;
 
   async function copy(key: string, value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       setCopied(key);
       setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
-    } catch {
-      /* 복사가 막힌 브라우저에서는 값을 직접 선택해서 복사 */
     }
   }
 
