@@ -26,7 +26,12 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto mt-16 max-w-sm space-y-6">
-      <h1 className="text-center text-2xl font-bold">📚 게임 서재</h1>
+      <div className="space-y-1 text-center">
+        <h1 className="text-2xl font-bold">
+          🎮 같겜 <span className="text-base font-medium text-zinc-500">gatgame</span>
+        </h1>
+        <p className="text-sm text-zinc-400">친구랑 같이 할 게임, 이미 다 갖고 있을지도</p>
+      </div>
       <div className="flex rounded-lg border border-zinc-800 p-1">
         {(["login", "register"] as const).map((m) => (
           <button
