@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 const NOTICE: { title: string; items: string[] }[] = [
   {
     title: "가입할 때 받는 정보",
-    items: ["아이디, 표시 이름, 비밀번호 (비밀번호는 원래 값을 알 수 없게 해시로 저장해요)"],
+    items: ["아이디, 표시 이름, 비밀번호 (비밀번호는 원래 값을 알 수 없게 해시로 저장해요)", "이메일은 선택이에요. 설정에서 등록하면 비밀번호 찾기에만 쓰고, 인증번호를 보낼 때 메일 발송 서비스(Gmail 등)에 전달돼요"],
   },
   {
     title: "이용하면서 저장되는 정보",

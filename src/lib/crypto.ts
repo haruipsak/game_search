@@ -47,6 +47,11 @@ export function randomToken(bytes = 32): string {
   return crypto.randomBytes(bytes).toString("base64url");
 }
 
+/** APP_SECRET 없이는 만들거나 맞춰볼 수 없는 해시 */
+export function hmac(s: string): string {
+  return crypto.createHmac("sha256", key()).update(s).digest("hex");
+}
+
 export function sha256(s: string): string {
   return crypto.createHash("sha256").update(s).digest("hex");
 }
