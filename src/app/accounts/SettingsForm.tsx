@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function SettingsForm({ displayName, isPublic }: { displayName: string; isPublic: boolean }) {
   const router = useRouter();
@@ -39,15 +40,40 @@ export default function SettingsForm({ displayName, isPublic }: { displayName: s
         같은 그룹 사람들에게 내 라이브러리 공개
       </label>
       <form
-        className="flex flex-wrap gap-2"
-        onSubmit={async (e) => {
+        className="max-w-sm space-y-2"
+        onSubmit={(e) => {
           e.preventDefault();
           const fd = new FormData(e.currentTarget);
+          if (fd.get("newPassword") !== fd.get("confirmPassword")) {
+            setMsg({ ok: false, text: "새 비밀번호가 서로 달라요. 다시 확인해 주세요." });
+            return;
+          }
           save({ currentPassword: fd.get("currentPassword"), newPassword: fd.get("newPassword") });
         }}
       >
-        <input name="currentPassword" type="password" placeholder="현재 비밀번호" required className={input} />
-        <input name="newPassword" type="password" placeholder="새 비밀번호 (8자 이상)" required className={input} />
+        <PasswordInput
+          name="currentPassword"
+          autoComplete="current-password"
+          placeholder="현재 비밀번호"
+          aria-label="현재 비밀번호"
+          required
+        />
+        <PasswordInput
+          name="newPassword"
+          autoComplete="new-password"
+          placeholder="새 비밀번호 (8자 이상)"
+          aria-label="새 비밀번호"
+          minLength={8}
+          required
+        />
+        <PasswordInput
+          name="confirmPassword"
+          autoComplete="new-password"
+          placeholder="새 비밀번호 확인"
+          aria-label="새 비밀번호 확인"
+          minLength={8}
+          required
+        />
         <button className={btn}>비밀번호 변경</button>
       </form>
       {msg && <p className={`text-sm ${msg.ok ? "text-green-400" : "text-red-400"}`}>{msg.text}</p>}
