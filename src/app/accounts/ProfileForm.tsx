@@ -6,6 +6,7 @@ import Avatar from "@/components/Avatar";
 import { TAG_FIELDS, type Tags } from "@/components/GamerTags";
 import { emojiAvatar, resizeAvatar } from "./avatarImage";
 import EmojiPicker from "./EmojiPicker";
+import { MAX_GIF_BYTES } from "@/lib/gif";
 
 type Game = { title_norm: string; title: string };
 type Fav = { title_norm: string; title: string };
@@ -99,11 +100,20 @@ export default function ProfileForm({
         <input
           ref={fileRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) uploadAvatar(() => resizeAvatar(file), "이 사진은 읽을 수 없어요. JPG나 PNG 사진으로 다시 골라주세요.");
+            if (!file) return;
+            if (file.type === "image/gif" && file.size > MAX_GIF_BYTES) {
+              e.target.value = "";
+              return setMsg({ ok: false, text: "GIF는 2MB까지 올릴 수 있어요." });
+            }
+            // GIF 는 줄이면 멈춘 그림이 되므로 원본 그대로 올린다
+            uploadAvatar(
+              async () => (file.type === "image/gif" ? file : resizeAvatar(file)),
+              "이 사진은 읽을 수 없어요. JPG나 PNG 사진으로 다시 골라주세요.",
+            );
           }}
         />
         <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className={`${btn} bg-white text-black`}>
@@ -123,6 +133,7 @@ export default function ProfileForm({
           </button>
         )}
       </div>
+      <p className="text-xs text-zinc-500">움직이는 GIF도 쓸 수 있어요. (2MB, 가로세로 1024픽셀까지)</p>
       {pickingEmoji && (
         <EmojiPicker
           busy={busy}

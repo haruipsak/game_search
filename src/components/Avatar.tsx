@@ -1,4 +1,4 @@
-/** 프로필 사진. 없으면 이름 첫 글자로 동그라미를 그린다 */
+/** 프로필 사진 (GIF 는 움직이고, 기기에서 "동작 줄이기"를 켠 사람에게는 멈춘 그림). 없으면 이름 첫 글자로 동그라미를 그린다 */
 export default function Avatar({
   userId,
   name,
@@ -12,14 +12,12 @@ export default function Avatar({
 }) {
   const style = { width: size, height: size };
   if (updatedAt) {
+    const src = `/api/avatar/${userId}?v=${updatedAt}`;
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={`/api/avatar/${userId}?v=${updatedAt}`}
-        alt=""
-        style={style}
-        className="shrink-0 rounded-full bg-zinc-800 object-cover"
-      />
+      <picture className="contents">
+        <source className="hidden" media="(prefers-reduced-motion: reduce)" srcSet={`${src}&still=1`} />
+        <img src={src} alt="" style={style} className="shrink-0 rounded-full bg-zinc-800 object-cover" />
+      </picture>
     );
   }
   return (
