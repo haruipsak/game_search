@@ -2,7 +2,9 @@ import Link from "next/link";
 import { pageAdmin, getAdminOverview } from "@/lib/admin";
 import Avatar from "@/components/Avatar";
 import { PlatformBadge, PLATFORM_ORDER } from "@/components/platforms";
-import { DeleteGroupButton, DeleteUserButton, OwnerSelect } from "./AdminActions";
+import { getAllFeedback } from "@/lib/feedback";
+import { FEEDBACK_KINDS } from "@/lib/feedbackKinds";
+import { DeleteGroupButton, DeleteUserButton, FeedbackActions, OwnerSelect } from "./AdminActions";
 
 const day = (ts: number) => new Date(ts).toLocaleDateString("ko-KR");
 const ROLE = {
@@ -15,6 +17,8 @@ const ROLE = {
 export default async function AdminPage() {
   const me = await pageAdmin();
   const { users, groups, maxUsers } = getAdminOverview();
+  const feedback = getAllFeedback();
+  const newFeedback = feedback.filter((f) => !f.done).length;
   const noGroup = users.filter((u) => u.groups.length === 0);
   const ownedBy = (id: number) => groups.filter((g) => g.owner?.id === id).map((g) => g.name);
 
@@ -43,6 +47,28 @@ export default async function AdminPage() {
           </div>
         ))}
       </dl>
+
+      <section id="feedback" className="scroll-mt-20 space-y-3">
+        <h2 className="text-lg font-semibold">받은 의견 {newFeedback > 0 && <span className="text-sky-400">(새 의견 {newFeedback}개)</span>}</h2>
+        {feedback.length === 0 && <p className="text-sm text-zinc-400">아직 받은 의견이 없어요.</p>}
+        <ul className="max-h-[32rem] space-y-2 overflow-y-auto">
+          {feedback.map((f) => (
+            <li key={f.id} className={`space-y-2 rounded-xl border border-zinc-800 p-3 text-sm ${f.done ? "opacity-60" : ""}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Avatar userId={f.user_id} name={f.display_name} updatedAt={f.avatar_updated_at} size={24} />
+                <span className="font-medium">{f.display_name}</span>
+                <span className="text-xs text-zinc-500">@{f.username}</span>
+                <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs">{FEEDBACK_KINDS[f.kind]}</span>
+                <span className="text-xs text-zinc-500">{day(f.created_at)}</span>
+                <span className="ml-auto">
+                  <FeedbackActions id={f.id} done={!!f.done} />
+                </span>
+              </div>
+              <p className="break-words whitespace-pre-wrap text-zinc-200">{f.message}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">가입자 ({users.length})</h2>
