@@ -3,13 +3,13 @@ import { HttpError, requireUser } from "@/lib/auth";
 import { handle, readJson } from "@/lib/api";
 import {
   createGroup,
-  isPermission,
   joinGroup,
   kickMember,
   leaveGroup,
   regenerateCode,
+  renameGroup,
   setGroupDiscord,
-  setMemberPermission,
+  setManager,
   unbanMember,
 } from "@/lib/groups";
 
@@ -19,9 +19,10 @@ import {
  *  - join       : 초대코드로 참여 { code }
  *  - leave      : 그룹 나가기 { groupId }
  *  - regenerate : 초대코드 재발급 (만든 사람만) { groupId }
- *  - discord    : Discord 서버 초대 링크 등록/삭제 (만든 사람 또는 권한 받은 그룹원) { groupId, invite }
- *  - perm       : 그룹원에게 권한 주기/빼기 (만든 사람만) { groupId, userId, perm: "discord" | "kick", allow }
- *  - kick       : 그룹원 내보내기 (만든 사람 또는 내보내기 권한 받은 그룹원) { groupId, userId }
+ *  - rename     : 그룹 이름 변경 (만든 사람 또는 관리자) { groupId, name }
+ *  - discord    : Discord 서버 초대 링크 등록/삭제 (만든 사람 또는 관리자) { groupId, invite }
+ *  - manager    : 그룹원에게 관리자 권한 주기/빼기 (만든 사람만) { groupId, userId, allow }
+ *  - kick       : 그룹원 내보내기 (만든 사람 또는 관리자) { groupId, userId }
  *  - unban      : 내보낸 사람 차단 해제 (만든 사람만) { groupId, userId }
  */
 export const POST = handle(async (req: Request) => {
@@ -33,7 +34,6 @@ export const POST = handle(async (req: Request) => {
     groupId?: number;
     invite?: string;
     userId?: number;
-    perm?: string;
     allow?: boolean;
   }>(req);
   const groupId = Number(body.groupId);
@@ -50,12 +50,14 @@ export const POST = handle(async (req: Request) => {
     case "regenerate":
       regenerateCode(user.id, groupId);
       return NextResponse.json({ ok: true });
+    case "rename":
+      renameGroup(user.id, groupId, String(body.name ?? ""));
+      return NextResponse.json({ ok: true });
     case "discord":
       setGroupDiscord(user.id, groupId, String(body.invite ?? ""));
       return NextResponse.json({ ok: true });
-    case "perm":
-      if (!isPermission(body.perm)) throw new HttpError(400, "알 수 없는 권한입니다.");
-      setMemberPermission(user.id, groupId, targetId, body.perm, body.allow === true);
+    case "manager":
+      setManager(user.id, groupId, targetId, body.allow === true);
       return NextResponse.json({ ok: true });
     case "kick":
       kickMember(user.id, groupId, targetId);

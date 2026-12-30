@@ -8,12 +8,6 @@ import Avatar from "@/components/Avatar";
 import GamerTags from "@/components/GamerTags";
 import { copyText } from "@/lib/clipboard";
 
-/** 그룹을 만든 사람이 그룹원에게 줄 수 있는 권한 */
-const PERMS = [
-  { key: "discord", field: "can_manage_discord", label: "Discord 링크 변경" },
-  { key: "kick", field: "can_kick", label: "멤버 내보내기" },
-] as const;
-
 const input = "rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm";
 const btn = "rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50";
 
@@ -128,36 +122,7 @@ export default function GroupsView({ groups, userId }: { groups: MyGroup[]; user
             </div>
           </div>
 
-          {g.can_edit_discord && (
-            <details className="text-sm">
-              <summary className="cursor-pointer text-zinc-400">
-                {g.discord_invite ? "Discord 서버 링크 바꾸기" : "+ 그룹 Discord 서버 등록"}
-              </summary>
-              <form
-                className="mt-2 flex flex-wrap gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const invite = String(new FormData(e.currentTarget).get("invite") ?? "");
-                  call({ action: "discord", groupId: g.id, invite }, invite.trim() ? "Discord 서버를 등록했어요." : "Discord 서버 링크를 지웠어요.");
-                }}
-              >
-                <input
-                  name="invite"
-                  defaultValue={g.discord_invite ?? ""}
-                  maxLength={100}
-                  placeholder="https://discord.gg/... (비우고 저장하면 삭제)"
-                  autoComplete="off"
-                  className={`${input} min-w-0 flex-1`}
-                />
-                <button disabled={busy} className={`${btn} shrink-0 bg-white text-black`}>
-                  저장
-                </button>
-              </form>
-              <p className="mt-1 text-xs text-zinc-500">
-                Discord에서 초대 링크를 만들 때 만료 기간을 &apos;영구&apos;로 해야 계속 쓸 수 있어요. 그룹 멤버에게만 보여요.
-              </p>
-            </details>
-          )}
+          {g.can_manage && <ManagePanel g={g} userId={userId} busy={busy} call={call} />}
 
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {g.members.map((m) => {
@@ -172,11 +137,8 @@ export default function GroupsView({ groups, userId }: { groups: MyGroup[]; user
                       <p className="truncate font-medium group-hover:underline">
                         {m.display_name} {me && <span className="text-xs text-zinc-400">(나)</span>}
                         {m.is_owner && <span className="ml-1 rounded bg-zinc-700 px-1 py-0.5 text-[10px] text-zinc-200">만든 사람</span>}
-                        {m.can_manage_discord && (
-                          <span className="ml-1 rounded bg-indigo-600/70 px-1 py-0.5 text-[10px] text-white">Discord 관리</span>
-                        )}
-                        {m.can_kick && (
-                          <span className="ml-1 rounded bg-amber-600/70 px-1 py-0.5 text-[10px] text-white">멤버 관리</span>
+                        {m.is_manager && (
+                          <span className="ml-1 rounded bg-amber-600/70 px-1 py-0.5 text-[10px] text-white">관리자</span>
                         )}
                       </p>
                       <p className="text-xs text-zinc-400">{visible ? `게임 ${m.game_count}개` : "라이브러리 비공개"}</p>
@@ -184,27 +146,100 @@ export default function GroupsView({ groups, userId }: { groups: MyGroup[]; user
                   </Link>
                   {m.bio && <p className="line-clamp-2 text-sm text-zinc-300">{m.bio}</p>}
                   <GamerTags tags={m.gamer_tags} compact />
-                  {g.is_owner && !m.is_owner && (
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-400">
-                      {PERMS.map((p) => (
-                        <label key={p.key} className="flex items-center gap-1.5">
-                          <input
-                            type="checkbox"
-                            disabled={busy}
-                            checked={m[p.field]}
-                            onChange={(e) =>
-                              call(
-                                { action: "perm", groupId: g.id, userId: m.id, perm: p.key, allow: e.target.checked },
-                                e.target.checked
-                                  ? `${m.display_name}님에게 '${p.label}' 권한을 줬어요.`
-                                  : `${m.display_name}님의 '${p.label}' 권한을 뺐어요.`,
-                              )
-                            }
-                          />
-                          {p.label}
-                        </label>
-                      ))}
-                    </div>
+                </li>
+              );
+            })}
+          </ul>
+
+        </section>
+      ))}
+    </div>
+  );
+}
+
+type Call = (body: Record<string, unknown>, okText: string) => Promise<boolean>;
+
+/** 그룹 관리 (만든 사람·관리자에게만 보임). 접었다 펼 수 있다 */
+function ManagePanel({ g, userId, busy, call }: { g: MyGroup; userId: number; busy: boolean; call: Call }) {
+  // 만든 사람은 모든 멤버(관리자 지정용), 관리자는 내보낼 수 있는 멤버만
+  const others = g.members.filter((m) => m.id !== userId && (g.is_owner || g.kickable_ids.includes(m.id)));
+  return (
+    <details className="group/manage rounded-lg border border-zinc-800 bg-zinc-900/40 text-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-zinc-300 select-none [&::-webkit-details-marker]:hidden">
+        <span className="inline-block text-[10px] text-zinc-500 transition-transform group-open/manage:rotate-90">▶</span>
+        그룹 관리
+        <span className="text-xs text-zinc-500">{g.is_owner ? "만든 사람" : "관리자"}</span>
+      </summary>
+
+      <div className="space-y-4 border-t border-zinc-800 px-3 py-3">
+        <form
+          className="space-y-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = String(new FormData(e.currentTarget).get("name") ?? "").trim();
+            call({ action: "rename", groupId: g.id, name }, `그룹 이름을 '${name}'(으)로 바꿨어요.`);
+          }}
+        >
+          <label className="text-xs text-zinc-400">그룹 이름</label>
+          <div className="flex gap-2">
+            <input name="name" required maxLength={30} defaultValue={g.name} className={`${input} min-w-0 flex-1`} />
+            <button disabled={busy} className={`${btn} shrink-0 bg-white text-black`}>
+              변경
+            </button>
+          </div>
+        </form>
+
+        <form
+          className="space-y-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const invite = String(new FormData(e.currentTarget).get("invite") ?? "");
+            call({ action: "discord", groupId: g.id, invite }, invite.trim() ? "Discord 서버를 등록했어요." : "Discord 서버 링크를 지웠어요.");
+          }}
+        >
+          <label className="text-xs text-zinc-400">Discord 서버 초대 링크</label>
+          <div className="flex gap-2">
+            <input
+              name="invite"
+              defaultValue={g.discord_invite ?? ""}
+              maxLength={100}
+              placeholder="https://discord.gg/... (비우고 저장하면 삭제)"
+              autoComplete="off"
+              className={`${input} min-w-0 flex-1`}
+            />
+            <button disabled={busy} className={`${btn} shrink-0 bg-white text-black`}>
+              저장
+            </button>
+          </div>
+          <p className="text-xs text-zinc-500">
+            Discord에서 초대 링크를 만들 때 만료 기간을 &apos;영구&apos;로 해야 계속 쓸 수 있어요. 그룹 멤버에게만 보여요.
+          </p>
+        </form>
+
+        {others.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-xs text-zinc-400">
+              멤버 관리{g.is_owner && " · 관리자는 그룹 이름·Discord 링크를 바꾸고 일반 멤버를 내보낼 수 있어요"}
+            </p>
+            <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+              {others.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                  <span className="min-w-0 flex-1 truncate">{m.display_name}</span>
+                  {g.is_owner && (
+                    <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+                      <input
+                        type="checkbox"
+                        disabled={busy}
+                        checked={m.is_manager}
+                        onChange={(e) =>
+                          call(
+                            { action: "manager", groupId: g.id, userId: m.id, allow: e.target.checked },
+                            e.target.checked ? `${m.display_name}님을 관리자로 정했어요.` : `${m.display_name}님의 관리자 권한을 뺐어요.`,
+                          )
+                        }
+                      />
+                      관리자
+                    </label>
                   )}
                   {g.kickable_ids.includes(m.id) && (
                     <button
@@ -214,40 +249,40 @@ export default function GroupsView({ groups, userId }: { groups: MyGroup[]; user
                           `${m.display_name}님을 '${g.name}' 그룹에서 내보낼까요?\n내보낸 사람은 이 그룹 초대코드로 다시 들어올 수 없어요.`,
                         ) && call({ action: "kick", groupId: g.id, userId: m.id }, `${m.display_name}님을 내보냈어요.`)
                       }
-                      className="text-xs text-zinc-500 hover:text-red-400"
+                      className="text-xs text-red-400 hover:text-orange-300 disabled:opacity-50"
                     >
                       그룹에서 내보내기
                     </button>
                   )}
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          </div>
+        )}
 
-          {g.bans.length > 0 && (
-            <details className="text-sm">
-              <summary className="cursor-pointer text-zinc-400">내보낸 사람 ({g.bans.length})</summary>
-              <ul className="mt-2 space-y-1">
-                {g.bans.map((b) => (
-                  <li key={b.id} className="flex items-center gap-2 rounded px-2 py-1 hover:bg-zinc-900">
-                    <span>{b.display_name}</span>
-                    <span className="text-xs text-zinc-500">{new Date(b.banned_at).toLocaleDateString("ko-KR")}</span>
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        call({ action: "unban", groupId: g.id, userId: b.id }, `${b.display_name}님의 차단을 풀었어요. 초대코드로 다시 들어올 수 있어요.`)
-                      }
-                      className="ml-auto text-xs text-zinc-400 hover:text-white"
-                    >
-                      차단 해제
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </section>
-      ))}
-    </div>
+        {g.bans.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-xs text-zinc-400">내보낸 사람 ({g.bans.length})</p>
+            <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+              {g.bans.map((b) => (
+                <li key={b.id} className="flex items-center gap-2 px-3 py-2">
+                  <span>{b.display_name}</span>
+                  <span className="text-xs text-zinc-500">{new Date(b.banned_at).toLocaleDateString("ko-KR")}</span>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      call({ action: "unban", groupId: g.id, userId: b.id }, `${b.display_name}님의 차단을 풀었어요. 초대코드로 다시 들어올 수 있어요.`)
+                    }
+                    className="ml-auto text-xs text-zinc-400 hover:text-white disabled:opacity-50"
+                  >
+                    차단 해제
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }

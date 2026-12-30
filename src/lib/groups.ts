@@ -45,10 +45,8 @@ export type GroupMember = {
   gamer_tags: GamerTags;
   /** 그룹을 만든 사람인지 */
   is_owner: boolean;
-  /** 만든 사람에게 Discord 링크 변경 권한을 받았는지 */
-  can_manage_discord: boolean;
-  /** 만든 사람에게 멤버 내보내기 권한을 받았는지 */
-  can_kick: boolean;
+  /** 만든 사람에게 관리자 권한(그룹 이름·Discord 링크 변경, 멤버 내보내기)을 받았는지 */
+  is_manager: boolean;
 };
 export type BannedMember = { id: number; display_name: string; banned_at: number };
 export type MyGroup = {
@@ -58,8 +56,8 @@ export type MyGroup = {
   /** 그룹의 Discord 서버 초대 링크 */
   discord_invite: string | null;
   is_owner: boolean;
-  /** 내가 Discord 링크를 바꿀 수 있는지 (만든 사람이거나 권한을 받은 사람) */
-  can_edit_discord: boolean;
+  /** 내가 그룹 이름·Discord 링크를 바꿀 수 있는지 (만든 사람이거나 관리자) */
+  can_manage: boolean;
   /** 내가 내보낼 수 있는 멤버 id (화면에서 '내보내기' 버튼을 보여줄 대상) */
   kickable_ids: number[];
   members: GroupMember[];
@@ -67,16 +65,16 @@ export type MyGroup = {
   bans: BannedMember[];
 };
 
-type MemberRole = { is_owner: boolean; can_kick: boolean };
+type MemberRole = { id: number; is_owner: boolean; is_manager: boolean };
 
 /**
  * actor 가 target 을 내보낼 수 있는지.
- * 만든 사람: 자기 자신 말고 누구나 / 내보내기 권한 받은 사람: 만든 사람과 같은 권한자를 뺀 일반 그룹원만
+ * 만든 사람: 자기 자신 말고 누구나 / 관리자: 만든 사람과 다른 관리자를 뺀 일반 그룹원만
  */
-function canKick(actor: MemberRole & { id: number }, target: MemberRole & { id: number }): boolean {
+function canKick(actor: MemberRole, target: MemberRole): boolean {
   if (actor.id === target.id || target.is_owner) return false;
   if (actor.is_owner) return true;
-  return actor.can_kick && !target.can_kick;
+  return actor.is_manager && !target.is_manager;
 }
 
 /** 내가 속한 그룹들과 각 그룹의 멤버 */
@@ -91,7 +89,7 @@ export function getMyGroups(userId: number): MyGroup[] {
     .all(userId)
     .map(plain) as { id: number; name: string; invite_code: string; owner_id: number | null; discord_invite: string | null }[];
   const membersOf = db.prepare(
-    `SELECT u.id, u.display_name, u.is_public, u.avatar_updated_at, u.bio, u.gamer_tags, m.can_manage_discord, m.can_kick,
+    `SELECT u.id, u.display_name, u.is_public, u.avatar_updated_at, u.bio, u.gamer_tags, m.is_manager,
             (SELECT COUNT(DISTINCT g.title_norm) FROM games g WHERE g.user_id = u.id) AS game_count
      FROM group_members m JOIN users u ON u.id = m.user_id
      WHERE m.group_id = ? ORDER BY u.display_name COLLATE NOCASE`,
@@ -100,18 +98,16 @@ export function getMyGroups(userId: number): MyGroup[] {
     `SELECT u.id, u.display_name, b.banned_at FROM group_bans b JOIN users u ON u.id = b.user_id
      WHERE b.group_id = ? ORDER BY b.banned_at DESC`,
   );
-  type Row = Omit<GroupMember, "gamer_tags" | "is_owner" | "can_manage_discord" | "can_kick"> & {
+  type Row = Omit<GroupMember, "gamer_tags" | "is_owner" | "is_manager"> & {
     gamer_tags: string | null;
-    can_manage_discord: number;
-    can_kick: number;
+    is_manager: number;
   };
   return groups.map((g) => {
     const members: GroupMember[] = (membersOf.all(g.id) as Row[]).map((m) => ({
       ...m,
       gamer_tags: parseTags(m.gamer_tags),
       is_owner: m.id === g.owner_id,
-      can_manage_discord: !!m.can_manage_discord,
-      can_kick: !!m.can_kick,
+      is_manager: !!m.is_manager,
     }));
     const isOwner = g.owner_id === userId;
     const me = members.find((m) => m.id === userId);
@@ -121,7 +117,7 @@ export function getMyGroups(userId: number): MyGroup[] {
       invite_code: g.invite_code,
       discord_invite: g.discord_invite,
       is_owner: isOwner,
-      can_edit_discord: isOwner || !!me?.can_manage_discord,
+      can_manage: isOwner || !!me?.is_manager,
       kickable_ids: me ? members.filter((t) => canKick(me, t)).map((t) => t.id) : [],
       members,
       bans: isOwner ? (bansOf.all(g.id).map(plain) as BannedMember[]) : [],
@@ -207,20 +203,29 @@ export function regenerateCode(userId: number, groupId: number) {
   if (!r.changes) throw new HttpError(403, "그룹을 만든 사람만 코드를 바꿀 수 있어요.");
 }
 
-/**
- * 그룹의 Discord 서버 초대 링크 등록/변경 (빈 값이면 삭제).
- * 그룹을 만든 사람, 또는 만든 사람에게 권한을 받은 그룹원만 가능
- */
+/** 그룹을 만든 사람이거나 관리자 권한을 받은 그룹원인지 (UPDATE share_groups 의 WHERE 에 붙여 쓴다. userId 를 두 번 넘김) */
+const CAN_MANAGE_SQL = `(owner_id = ? OR EXISTS (
+  SELECT 1 FROM group_members m WHERE m.group_id = share_groups.id AND m.user_id = ? AND m.is_manager = 1))`;
+const NO_MANAGE = "관리자 권한이 없어요. 그룹을 만든 사람에게 권한을 요청하세요.";
+
+/** 그룹의 Discord 서버 초대 링크 등록/변경 (빈 값이면 삭제). 만든 사람 또는 관리자만 */
 export function setGroupDiscord(userId: number, groupId: number, raw: string) {
   const v = raw.trim();
   const link = v ? normalizeDiscordInvite(v) : null;
   const r = getDb()
-    .prepare(
-      `UPDATE share_groups SET discord_invite = ? WHERE id = ? AND (owner_id = ? OR EXISTS (
-         SELECT 1 FROM group_members m WHERE m.group_id = share_groups.id AND m.user_id = ? AND m.can_manage_discord = 1))`,
-    )
+    .prepare(`UPDATE share_groups SET discord_invite = ? WHERE id = ? AND ${CAN_MANAGE_SQL}`)
     .run(link, groupId, userId, userId);
-  if (!r.changes) throw new HttpError(403, "Discord 서버 링크를 바꿀 권한이 없어요. 그룹을 만든 사람에게 권한을 요청하세요.");
+  if (!r.changes) throw new HttpError(403, NO_MANAGE);
+}
+
+/** 그룹 이름 변경. 만든 사람 또는 관리자만 */
+export function renameGroup(userId: number, groupId: number, rawName: string) {
+  const name = rawName.trim().slice(0, 30);
+  if (!name) throw new HttpError(400, "그룹 이름을 입력하세요.");
+  const r = getDb()
+    .prepare(`UPDATE share_groups SET name = ? WHERE id = ? AND ${CAN_MANAGE_SQL}`)
+    .run(name, groupId, userId, userId);
+  if (!r.changes) throw new HttpError(403, NO_MANAGE);
 }
 
 function assertOwner(userId: number, groupId: number, message: string) {
@@ -228,31 +233,24 @@ function assertOwner(userId: number, groupId: number, message: string) {
   if (!ok) throw new HttpError(403, message);
 }
 
-/** 그룹원이 받을 수 있는 권한. 컬럼 이름은 여기서만 정해서 SQL 에 넣는다 (사용자 입력이 컬럼명이 되지 않게) */
-const PERMISSIONS = { discord: "can_manage_discord", kick: "can_kick" } as const;
-export type Permission = keyof typeof PERMISSIONS;
-export function isPermission(p: unknown): p is Permission {
-  return typeof p === "string" && Object.prototype.hasOwnProperty.call(PERMISSIONS, p);
-}
-
-/** 그룹원에게 권한 주기/빼기 (Discord 링크 변경, 멤버 내보내기). 그룹을 만든 사람만 가능 */
-export function setMemberPermission(ownerId: number, groupId: number, memberId: number, perm: Permission, allow: boolean) {
-  assertOwner(ownerId, groupId, "그룹을 만든 사람만 권한을 줄 수 있어요.");
+/** 그룹원에게 관리자 권한 주기/빼기. 그룹을 만든 사람만 가능 */
+export function setManager(ownerId: number, groupId: number, memberId: number, allow: boolean) {
+  assertOwner(ownerId, groupId, "그룹을 만든 사람만 관리자를 정할 수 있어요.");
   if (memberId === ownerId) throw new HttpError(400, "그룹을 만든 사람은 이미 모든 권한이 있어요.");
   const r = getDb()
-    .prepare(`UPDATE group_members SET ${PERMISSIONS[perm]} = ? WHERE group_id = ? AND user_id = ?`)
+    .prepare("UPDATE group_members SET is_manager = ? WHERE group_id = ? AND user_id = ?")
     .run(allow ? 1 : 0, groupId, memberId);
   if (!r.changes) throw new HttpError(404, "그룹원이 아니에요.");
 }
 
-function roleOf(groupId: number, userId: number): (MemberRole & { id: number }) | undefined {
+function roleOf(groupId: number, userId: number): MemberRole | undefined {
   const r = getDb()
     .prepare(
-      `SELECT m.can_kick, (g.owner_id = m.user_id) AS is_owner FROM group_members m
+      `SELECT m.is_manager, (g.owner_id = m.user_id) AS is_owner FROM group_members m
        JOIN share_groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ?`,
     )
-    .get(groupId, userId) as { can_kick: number; is_owner: number } | undefined;
-  return r ? { id: userId, is_owner: !!r.is_owner, can_kick: !!r.can_kick } : undefined;
+    .get(groupId, userId) as { is_manager: number; is_owner: number } | undefined;
+  return r ? { id: userId, is_owner: !!r.is_owner, is_manager: !!r.is_manager } : undefined;
 }
 
 /** 그룹원 내보내기. 내보낸 사람은 같은 그룹 초대코드로 다시 들어올 수 없다 */
@@ -267,9 +265,9 @@ export function kickMember(actorId: number, groupId: number, targetId: number) {
         403,
         target.is_owner
           ? "그룹을 만든 사람은 내보낼 수 없어요."
-          : actor.can_kick
-            ? "내보내기 권한이 있는 사람끼리는 서로 내보낼 수 없어요."
-            : "내보내기 권한이 없어요. 그룹을 만든 사람에게 권한을 요청하세요.",
+          : actor.is_manager
+            ? "관리자끼리는 서로 내보낼 수 없어요."
+            : NO_MANAGE,
       );
     }
     const db = getDb();

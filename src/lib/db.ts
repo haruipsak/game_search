@@ -119,16 +119,27 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
     discord_invite: "TEXT", // 그룹의 Discord 서버 초대 링크 (https://discord.gg/xxxx)
   },
   group_members: {
-    can_manage_discord: "INTEGER NOT NULL DEFAULT 0", // 그룹을 만든 사람이 준 Discord 링크 변경 권한
-    can_kick: "INTEGER NOT NULL DEFAULT 0", // 그룹을 만든 사람이 준 멤버 내보내기 권한
+    // 예전 개별 권한 (is_manager 로 합쳐짐, 옛 DB 이관용으로만 남김)
+    can_manage_discord: "INTEGER NOT NULL DEFAULT 0",
+    can_kick: "INTEGER NOT NULL DEFAULT 0",
+    // 그룹을 만든 사람이 준 관리자 권한: 그룹 이름·Discord 링크 변경, 멤버 내보내기
+    is_manager: "INTEGER NOT NULL DEFAULT 0",
   },
+};
+
+/** 컬럼을 새로 추가한 직후 한 번 실행할 데이터 이관 */
+const ON_COLUMN_ADDED: Record<string, string> = {
+  "group_members.is_manager": "UPDATE group_members SET is_manager = 1 WHERE can_manage_discord = 1 OR can_kick = 1",
 };
 
 function addMissingColumns(d: DatabaseSync) {
   for (const [table, cols] of Object.entries(ADDED_COLUMNS)) {
     const have = new Set((d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
     for (const [name, type] of Object.entries(cols)) {
-      if (!have.has(name)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+      if (have.has(name)) continue;
+      d.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+      const after = ON_COLUMN_ADDED[`${table}.${name}`];
+      if (after) d.exec(after);
     }
   }
 }

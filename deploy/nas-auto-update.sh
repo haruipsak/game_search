@@ -6,7 +6,14 @@
 # 새 이미지가 없으면 아무것도 하지 않고 끝난다. 매 실행 결과는 BACKUP_DIR/update.log 에 한 줄씩 남는다.
 set -eu
 
-APP_DIR=/volume1/docker/game_search          # docker-compose.yml, .env, data/ 가 있는 폴더
+# 앱 폴더(docker-compose.yml, .env, data/)를 스크립트 위치에서 찾는다:
+#   앱폴더/nas-auto-update.sh 또는 앱폴더/deploy/nas-auto-update.sh. 다른 곳에 두려면 직접 경로를 적는다
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+if [ -f "$SCRIPT_DIR/docker-compose.yml" ]; then
+  APP_DIR=$SCRIPT_DIR
+else
+  APP_DIR=$(dirname "$SCRIPT_DIR")
+fi
 BACKUP_DIR=/volume1/docker/backup/game-search # DB 백업 위치 (File Station 의 docker/backup/game-search)
 IMAGE=ghcr.io/haruipsak/game_search:latest
 CONTAINER=game-search
@@ -35,6 +42,10 @@ on_exit() {
 }
 trap on_exit EXIT
 
+if [ ! -f "$APP_DIR/docker-compose.yml" ]; then
+  log "docker-compose.yml 을 찾지 못함: $APP_DIR (스크립트 맨 위 APP_DIR 확인)"
+  exit 1
+fi
 cd "$APP_DIR"
 
 # DSM 버전에 따라 docker compose(v2) 또는 docker-compose(v1)
