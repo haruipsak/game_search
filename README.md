@@ -99,8 +99,25 @@ NAS에서는 빌드하지 않고 완성된 이미지만 받기 때문에, NAS에
    - 공인 IP 갱신(DuckDNS 등)은 NAS에서 별도 컨테이너로 관리합니다
 5. 도메인으로 접속해서 첫 계정을 만듭니다.
 
-### 백업 / 업데이트
+### 자동 업데이트 (DSM 작업 스케줄러)
 
-- `data/game-search.db*` 파일을 백업하세요 (Hyper Backup 추천). **업데이트 전에는 꼭 백업하세요** — 새 버전이 처음 실행될 때 DB 구조를 자동으로 바꿀 수 있습니다.
-- 새 버전 반영: GitHub **Actions** 탭에서 빌드가 끝난 걸 확인한 뒤, Container Manager → **프로젝트** → 이 프로젝트 → **중지** 후 **시작** (`pull_policy: always`라 시작할 때 새 이미지를 받아옵니다)
+[deploy/nas-auto-update.sh](deploy/nas-auto-update.sh)를 주기적으로 실행하면 push부터 NAS 반영까지 자동으로 이어집니다. GHCR에 **새 이미지가 있을 때만** 아래를 하고, 없으면 바로 끝납니다.
+
+1. 컨테이너 중지
+2. `data` 폴더를 `/volume1/docker/backup/game-search/data-날짜시각.tar.gz`로 백업 (최근 10개 보관)
+3. 새 이미지로 시작, 쓰지 않는 옛 이미지 정리
+
+DB가 쓰이는 중에 복사하면 깨질 수 있어서 멈춘 상태에서 백업하고, DB 구조가 바뀌는 버전도 반영 직전 백업이 항상 남습니다.
+
+**설정**: 스크립트를 `/volume1/docker/game_search/`에 올리고(경로가 다르면 스크립트 맨 위 `APP_DIR`, `BACKUP_DIR` 수정), DSM **제어판 → 작업 스케줄러 → 생성 → 예약된 작업 → 사용자 정의 스크립트**에서
+- 사용자: `root`
+- 일정: 매일, 10분마다 반복
+- 스크립트: `sh /volume1/docker/game_search/nas-auto-update.sh`
+
+> 스크립트는 리눅스 줄바꿈(LF)이어야 합니다. 저장소의 `.gitattributes`가 `.sh` 파일을 LF로 유지하니, 윈도우에서 편집하지 말고 그대로 올리세요.
+
+### 백업 / 수동 업데이트
+
+- 자동 업데이트를 쓰지 않는다면 `data/game-search.db*` 파일을 직접 백업하세요 (Hyper Backup 추천). **업데이트 전에는 꼭 백업하세요** — 새 버전이 처음 실행될 때 DB 구조를 자동으로 바꿀 수 있습니다.
+- 수동 반영: GitHub **Actions** 탭에서 빌드가 끝난 걸 확인한 뒤, Container Manager → **프로젝트** → 이 프로젝트 → **중지** 후 **시작** (`pull_policy: always`라 시작할 때 새 이미지를 받아옵니다)
 - 컨테이너가 `data` 폴더에 쓰지 못하면(`attempt to write a readonly database`): `docker-compose.yml`의 `user:`에 NAS 사용자의 UID:GID를 넣으세요(SSH에서 `id`로 확인).
