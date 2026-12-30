@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { HttpError, requireUser } from "@/lib/auth";
 import { handle, readJson } from "@/lib/api";
+import { createLimiter } from "@/lib/limits";
 import {
   createGroup,
   joinGroup,
@@ -12,6 +13,9 @@ import {
   setManager,
   unbanMember,
 } from "@/lib/groups";
+
+// 로그인한 사람이 초대코드를 마구 넣어보는 것 방지 (계정별)
+const wrongCodes = createLimiter(10, 15 * 60_000);
 
 /**
  * body.action:
@@ -42,8 +46,16 @@ export const POST = handle(async (req: Request) => {
   switch (body.action) {
     case "create":
       return NextResponse.json(createGroup(user.id, String(body.name ?? "")));
-    case "join":
-      return NextResponse.json(joinGroup(user.id, String(body.code ?? "")));
+    case "join": {
+      const key = String(user.id);
+      if (wrongCodes.blocked(key)) throw new HttpError(429, "초대코드를 너무 많이 틀렸어요. 15분 후 다시 시도하세요.");
+      try {
+        return NextResponse.json(joinGroup(user.id, String(body.code ?? "")));
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 404) wrongCodes.hit(key); // 404 = 없는 초대코드
+        throw e;
+      }
+    }
     case "leave":
       leaveGroup(user.id, groupId);
       return NextResponse.json({ ok: true });
