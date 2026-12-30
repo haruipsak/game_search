@@ -63,7 +63,7 @@ export default function EmailForm({ email }: { email: string | null }) {
       </div>
       {sentTo ? (
         <form onSubmit={verify} className="space-y-2">
-          <p className="text-sm text-zinc-300">{sentTo} 로 보낸 6자리 번호를 15분 안에 입력해 주세요.</p>
+          <p className="text-sm text-zinc-300">{sentTo} 로 보낸 6자리 번호를 5분 안에 입력해 주세요.</p>
           <div className="flex flex-wrap gap-2">
             <input
               name="code"

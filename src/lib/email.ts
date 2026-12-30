@@ -7,7 +7,7 @@ import { mailReady, sendMail } from "./mail";
 
 type Purpose = "verify" | "reset";
 
-const CODE_MINUTES = 15;
+const CODE_MINUTES = 5;
 /** 코드 하나를 틀릴 수 있는 횟수. 넘으면 새 코드를 받아야 한다 */
 const MAX_ATTEMPTS = 5;
 const RESEND_MS = 60_000;

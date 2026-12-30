@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { pageUser } from "@/lib/page";
+import { getEmail } from "@/lib/email";
+import { mailReady } from "@/lib/mail";
 import { getAccounts } from "@/lib/queries";
 import { getDb, plain } from "@/lib/db";
 import { getProfile } from "@/lib/profile";
-import { getEmail } from "@/lib/email";
-import { mailReady } from "@/lib/mail";
 import { AUTH_CODE_URL } from "@/lib/platforms/epic";
 import AccountsView from "./AccountsView";
 import EmailForm from "./EmailForm";

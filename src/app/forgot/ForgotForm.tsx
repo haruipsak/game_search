@@ -50,7 +50,7 @@ export default function ForgotForm() {
         }}
       >
         <p className="text-sm text-zinc-400">
-          {email} 이 등록된 주소라면 인증번호를 보냈어요. 15분 안에 입력해 주세요. 안 보이면 스팸함도 확인해 주세요.
+          {email} 이 등록된 주소라면 인증번호를 보냈어요. 5분 안에 입력해 주세요. 안 보이면 스팸함도 확인해 주세요.
         </p>
         <input
           key="code"
