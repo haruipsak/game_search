@@ -137,8 +137,8 @@ function replaceGames(acc: AccountRow, games: FetchedGame[]) {
     const db = getDb();
     db.prepare("DELETE FROM games WHERE account_id = ? AND manual = 0").run(acc.id);
     const ins = db.prepare(
-      `INSERT INTO games(user_id, account_id, platform, external_id, title, title_norm, image_url, playtime_minutes, last_played_at, is_gamepass, manual)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+      `INSERT INTO games(user_id, account_id, platform, external_id, title, title_norm, image_url, playtime_minutes, last_played_at, is_gamepass, is_psplus, manual)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
        ON CONFLICT(account_id, external_id) DO NOTHING`,
     );
     for (const g of games) {
@@ -154,6 +154,7 @@ function replaceGames(acc: AccountRow, games: FetchedGame[]) {
         g.playtimeMinutes ?? null,
         g.lastPlayedAt ?? null,
         g.isGamepass ? 1 : 0,
+        g.isPsPlus === undefined ? null : Number(g.isPsPlus),
       );
     }
   });
