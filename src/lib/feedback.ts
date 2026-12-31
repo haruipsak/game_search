@@ -9,7 +9,8 @@ const MAX_PER_DAY = 10;
 export type Feedback = { id: number; kind: FeedbackKind; message: string; created_at: number; done: number };
 export type AdminFeedback = Feedback & { user_id: number; display_name: string; username: string; avatar_updated_at: number | null };
 
-export function sendFeedback(userId: number, kind: unknown, rawMessage: unknown) {
+/** 저장한 의견(종류, 다듬은 내용)을 돌려준다 */
+export function sendFeedback(userId: number, kind: unknown, rawMessage: unknown): { kind: FeedbackKind; message: string } {
   if (typeof kind !== "string" || !Object.hasOwn(FEEDBACK_KINDS, kind)) throw new HttpError(400, "의견 종류를 골라주세요.");
   const message = typeof rawMessage === "string" ? rawMessage.trim() : "";
   if (!message) throw new HttpError(400, "내용을 입력해 주세요.");
@@ -20,6 +21,7 @@ export function sendFeedback(userId: number, kind: unknown, rawMessage: unknown)
     .get(userId, Date.now() - 86400_000) as { c: number };
   if (c >= MAX_PER_DAY) throw new HttpError(429, `의견은 하루에 ${MAX_PER_DAY}개까지 보낼 수 있어요. 내일 다시 보내주세요.`);
   db.prepare("INSERT INTO feedback(user_id, kind, message, created_at) VALUES(?, ?, ?, ?)").run(userId, kind, message, Date.now());
+  return { kind: kind as FeedbackKind, message };
 }
 
 export function getMyFeedback(userId: number): Feedback[] {
