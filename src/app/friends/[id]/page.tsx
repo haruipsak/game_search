@@ -4,6 +4,7 @@ import ProfileCard from "@/components/ProfileCard";
 import { pageUser } from "@/lib/page";
 import { getLibrary, getMember } from "@/lib/queries";
 import { getProfile } from "@/lib/profile";
+import { getEarnedTitles } from "@/lib/ranking";
 
 export default async function FriendLibrary({ params }: { params: Promise<{ id: string }> }) {
   const user = await pageUser();
@@ -19,7 +20,13 @@ export default async function FriendLibrary({ params }: { params: Promise<{ id: 
 
   return (
     <div className="space-y-4">
-      <ProfileCard userId={member.id} name={member.display_name} profile={profile} editable={me} />
+      <ProfileCard
+        userId={member.id}
+        name={member.display_name}
+        profile={profile}
+        editable={me}
+        titles={getEarnedTitles(member.id, user.id)}
+      />
       <h1 className="text-2xl font-bold">{member.display_name}의 서재</h1>
       {libraryVisible ? (
         <LibraryView games={getLibrary(member.id)} emptyText="아직 연결된 게임이 없어요." />
