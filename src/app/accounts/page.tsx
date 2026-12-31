@@ -31,6 +31,16 @@ export default async function AccountsPage() {
       <AccountsView accounts={accounts} manualGames={manualGames} epicAuthUrl={AUTH_CODE_URL} />
       <SettingsForm isPublic={!!user.is_public} />
       {mailReady() && <EmailForm email={getEmail(user.id)} />}
+      <Link
+        href="/feedback"
+        className="flex items-center justify-between rounded-xl border border-zinc-800 p-4 hover:border-zinc-600"
+      >
+        <div>
+          <p className="font-semibold">의견 보내기</p>
+          <p className="text-sm text-zinc-400">불편한 점이나 바라는 점을 개발자에게 알려주세요. 보낸 의견도 여기서 볼 수 있어요.</p>
+        </div>
+        <span className="text-zinc-500" aria-hidden>→</span>
+      </Link>
       {!!user.is_admin && (
         <Link
           href="/accounts/admin"
