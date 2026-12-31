@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import EmailInput from "@/components/EmailInput";
 
 const input = "w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2";
 const btn = "w-full rounded-lg bg-white py-2 font-medium text-black disabled:opacity-50";
@@ -53,7 +54,6 @@ export default function ForgotForm() {
           {email} 이 등록된 주소라면 인증번호를 보냈어요. 5분 안에 입력해 주세요. 안 보이면 스팸함도 확인해 주세요.
         </p>
         <input
-          key="code"
           name="code"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -98,17 +98,7 @@ export default function ForgotForm() {
       }}
     >
       <p className="text-sm text-zinc-400">설정에서 등록해 둔 이메일로 아이디와 인증번호를 보내드려요. 메일은 1분에 한 번만 받을 수 있어요.</p>
-      <input
-        key="email"
-        type="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        autoComplete="email"
-        required
-        placeholder="등록한 이메일"
-        aria-label="등록한 이메일"
-        className={input}
-      />
+      <EmailInput value={email} onChange={setEmail} label="등록한 이메일" />
       {error && (
         <p role="alert" className="text-sm text-red-400">
           {error}
