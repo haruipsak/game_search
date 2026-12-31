@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { MyGroup } from "@/lib/groups";
+import type { TitleKey } from "@/lib/titles";
 import Avatar from "@/components/Avatar";
+import { CrownedAvatar, TitleBadge } from "@/components/Titles";
 import GamerTags from "@/components/GamerTags";
 import { copyText } from "@/lib/clipboard";
 
@@ -14,8 +16,20 @@ const btn = "rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50";
 /** 처음에 보여줄 그룹원 수. 많으면 더 보기로 늘린다 */
 const PAGE = 24;
 
-/** 그룹 하나의 화면: 초대코드, 관리, 그룹원 */
-export default function GroupView({ group: g, userId }: { group: MyGroup; userId: number }) {
+/** 그룹 하나의 화면: 초대코드, 관리, 그룹원 또는 랭킹 */
+export default function GroupView({
+  group: g,
+  userId,
+  titles,
+  ranking,
+}: {
+  group: MyGroup;
+  userId: number;
+  /** 랭킹 1위인 그룹원의 칭호 */
+  titles: Record<number, TitleKey[]>;
+  /** 랭킹 탭이면 그룹원 대신 보여줄 내용 */
+  ranking: React.ReactNode;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -113,53 +127,78 @@ export default function GroupView({ group: g, userId }: { group: MyGroup; userId
 
       {g.can_manage && <ManagePanel g={g} userId={userId} busy={busy} call={call} />}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold">그룹원</h2>
-        {g.members.length > PAGE && (
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setShown(PAGE);
-            }}
-            placeholder="이름으로 찾기"
-            aria-label="그룹원 이름으로 찾기"
-            className={input}
-          />
-        )}
-      </div>
-      {members.length === 0 && <p className="text-sm text-zinc-400">그 이름의 그룹원이 없어요.</p>}
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {members.slice(0, shown).map((m) => {
-          const me = m.id === userId;
-          const visible = !!m.is_public || me;
-          // 카드 안에 복사 버튼이 있어서 카드 전체가 아니라 이름 줄만 링크로 둔다
-          return (
-            <li key={m.id} className="space-y-2 rounded-lg border border-zinc-800 p-3">
-              <Link href={me ? "/library" : `/friends/${m.id}`} className="group flex items-center gap-2.5">
-                <Avatar userId={m.id} name={m.display_name} updatedAt={m.avatar_updated_at} size={36} />
-                <div className="min-w-0">
-                  <p className="truncate font-medium group-hover:underline">
-                    {m.display_name} {me && <span className="text-xs text-zinc-400">(나)</span>}
-                    {m.is_owner && <span className="ml-1 rounded bg-zinc-700 px-1 py-0.5 text-[10px] text-zinc-200">만든 사람</span>}
-                    {m.is_manager && (
-                      <span className="ml-1 rounded bg-amber-600/70 px-1 py-0.5 text-[10px] text-white">관리자</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-zinc-400">{visible ? `게임 ${m.game_count}개` : "라이브러리 비공개"}</p>
-                </div>
-              </Link>
-              {m.bio && <p className="line-clamp-2 text-sm text-zinc-300">{m.bio}</p>}
-              <GamerTags tags={m.gamer_tags} compact />
-            </li>
-          );
-        })}
-      </ul>
-      {members.length > shown && (
-        <button onClick={() => setShown((n) => n + PAGE)} className={`${btn} w-full border border-zinc-700 text-zinc-300`}>
-          더 보기 ({members.length - shown}명 남음)
-        </button>
+      <nav aria-label="그룹 화면" className="flex gap-1 border-b border-zinc-800">
+        {[
+          { label: "그룹원", href: `/friends/group/${g.id}`, active: !ranking },
+          { label: "랭킹", href: `/friends/group/${g.id}?tab=ranking`, active: !!ranking },
+        ].map((t) => (
+          <Link
+            key={t.label}
+            href={t.href}
+            scroll={false}
+            aria-current={t.active ? "page" : undefined}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${t.active ? "border-white text-white" : "border-transparent text-zinc-400 hover:text-white"}`}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+
+      {ranking || (
+        <>
+          {g.members.length > PAGE && (
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setShown(PAGE);
+              }}
+              placeholder="이름으로 찾기"
+              aria-label="그룹원 이름으로 찾기"
+              className={input}
+            />
+          )}
+          {members.length === 0 && <p className="text-sm text-zinc-400">그 이름의 그룹원이 없어요.</p>}
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {members.slice(0, shown).map((m) => {
+              const me = m.id === userId;
+              const visible = !!m.is_public || me;
+              // 카드 안에 복사 버튼이 있어서 카드 전체가 아니라 이름 줄만 링크로 둔다
+              return (
+                <li key={m.id} className="space-y-2 rounded-lg border border-zinc-800 p-3">
+                  <Link href={me ? "/library" : `/friends/${m.id}`} className="group flex items-center gap-2.5">
+                    <CrownedAvatar crowned={!!titles[m.id]} userId={m.id} name={m.display_name} updatedAt={m.avatar_updated_at} size={36} />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium group-hover:underline">
+                        {m.display_name} {me && <span className="text-xs text-zinc-400">(나)</span>}
+                        {m.is_owner && <span className="ml-1 rounded bg-zinc-700 px-1 py-0.5 text-[10px] text-zinc-200">만든 사람</span>}
+                        {m.is_manager && (
+                          <span className="ml-1 rounded bg-amber-600/70 px-1 py-0.5 text-[10px] text-white">관리자</span>
+                        )}
+                      </p>
+                      <p className="text-xs text-zinc-400">{visible ? `게임 ${m.game_count}개` : "라이브러리 비공개"}</p>
+                    </div>
+                  </Link>
+                  {titles[m.id] && (
+                    <p className="flex flex-wrap gap-1">
+                      {titles[m.id].map((t) => (
+                        <TitleBadge key={t} title={t} />
+                      ))}
+                    </p>
+                  )}
+                  {m.bio && <p className="line-clamp-2 text-sm text-zinc-300">{m.bio}</p>}
+                  <GamerTags tags={m.gamer_tags} compact />
+                </li>
+              );
+            })}
+          </ul>
+          {members.length > shown && (
+            <button onClick={() => setShown((n) => n + PAGE)} className={`${btn} w-full border border-zinc-700 text-zinc-300`}>
+              더 보기 ({members.length - shown}명 남음)
+            </button>
+          )}
+        </>
       )}
     </div>
   );

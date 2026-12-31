@@ -77,7 +77,8 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
   /** 같은 게임을 사기도 하고 PS Plus 로도 받았다면(PS4/PS5 판 등) 산 것으로 본다 */
   const mergePsPlus = (a?: boolean, b?: boolean) => (a === undefined ? b : b === undefined ? a : a && b);
 
-  // 1) 플레이 기록 (디스크 게임 포함, 플레이 시간 있음)
+  // 1) 플레이 기록 (디스크 게임 포함, 플레이 시간 있음). PS4 판과 PS5 판은 따로 오므로 시간을 합친다
+  const seen = new Set<string>();
   for (let offset = 0, page = 0; page < 20; page++) {
     const r = (await getUserPlayedGames(auth as never, "me", { limit: 200, offset })) as {
       titles?: PlayedTitle[];
@@ -86,15 +87,26 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
     };
     for (const t of r.titles ?? []) {
       const title = t.localizedName || t.name;
-      if (!title) continue;
+      if (!title || seen.has(t.titleId)) continue;
+      seen.add(t.titleId);
       const key = normalizeTitle(title);
+      const minutes = parseDuration(t.playDuration);
+      const lastPlayedAt = t.lastPlayedDateTime ? Date.parse(t.lastPlayedDateTime) : null;
+      const isPsPlus = t.service ? t.service === "ps_plus" : undefined;
+      const known = byTitle.get(key);
+      if (known) {
+        if (minutes !== null) known.playtimeMinutes = (known.playtimeMinutes ?? 0) + minutes;
+        if (lastPlayedAt) known.lastPlayedAt = Math.max(known.lastPlayedAt ?? 0, lastPlayedAt);
+        known.isPsPlus = mergePsPlus(known.isPsPlus, isPsPlus);
+        continue;
+      }
       byTitle.set(key, {
         externalId: t.titleId,
         title,
         imageUrl: t.localizedImageUrl || t.imageUrl || null,
-        playtimeMinutes: parseDuration(t.playDuration),
-        lastPlayedAt: t.lastPlayedDateTime ? Date.parse(t.lastPlayedDateTime) : null,
-        isPsPlus: mergePsPlus(byTitle.get(key)?.isPsPlus, t.service ? t.service === "ps_plus" : undefined),
+        playtimeMinutes: minutes,
+        lastPlayedAt,
+        isPsPlus,
       });
     }
     if (!r.nextOffset || !r.titles?.length) break;
