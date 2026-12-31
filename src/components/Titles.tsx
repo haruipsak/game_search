@@ -5,6 +5,7 @@ const COLORS: Record<TitleKey, string> = {
   rich: "border-amber-400/60 bg-amber-400/15 text-amber-200",
   collector: "border-violet-400/60 bg-violet-400/15 text-violet-200",
   crazy: "border-rose-400/60 bg-rose-400/15 text-rose-200",
+  power: "border-sky-400/60 bg-sky-400/15 text-sky-200",
 };
 
 /** 이름 옆에 붙는 칭호. group 을 주면 어느 그룹의 칭호인지도 보여준다 */

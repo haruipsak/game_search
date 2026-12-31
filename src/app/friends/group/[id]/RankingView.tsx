@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { formatPlaytime } from "@/components/platforms";
+import { formatHours } from "@/components/platforms";
 import { CrownedAvatar, TitleBadge } from "@/components/Titles";
+import { discordBotReady } from "@/lib/discordPlay";
 import { MIN_PEOPLE, type GroupRanking } from "@/lib/ranking";
 import { TITLES, TITLE_KEYS, type TitleKey } from "@/lib/titles";
 
@@ -8,7 +9,8 @@ const games = (n: number) => `${n.toLocaleString("ko-KR")}개`;
 const VALUE: Record<TitleKey, (n: number) => string> = {
   rich: games,
   collector: games,
-  crazy: (n) => (n < 600 ? (formatPlaytime(n) ?? "") : `${Math.round(n / 60).toLocaleString("ko-KR")}시간`),
+  crazy: formatHours,
+  power: formatHours,
 };
 
 /** 그룹 화면의 랭킹 탭 */
@@ -18,10 +20,12 @@ export default function RankingView({ ranking, userId }: { ranking: GroupRanking
       <p className="py-10 text-center text-zinc-400">라이브러리를 공개한 그룹원이 {MIN_PEOPLE}명 이상이면 순위를 볼 수 있어요.</p>
     );
   }
+  // Discord 봇을 쓰지 않는 사이트에서는 접속 시간 순위를 숨긴다
+  const showPower = discordBotReady() || ranking.boards.power.length > 0;
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 lg:grid-cols-3">
-        {TITLE_KEYS.map((key) => (
+      <div className={`grid gap-3 ${showPower ? "sm:grid-cols-2" : "lg:grid-cols-3"}`}>
+        {TITLE_KEYS.filter((key) => key !== "power" || showPower).map((key) => (
           <section key={key} className="space-y-3 rounded-xl border border-zinc-800 p-4">
             <div>
               <h2 className="text-lg font-semibold">{TITLES[key].name}</h2>
@@ -40,6 +44,7 @@ export default function RankingView({ ranking, userId }: { ranking: GroupRanking
                         {p.name} {p.id === userId && <span className="text-xs text-zinc-400">(나)</span>}
                       </Link>
                       {p.rank === 1 && <TitleBadge title={key} />}
+                      {p.game && <span className="block truncate text-xs text-zinc-400">{p.game}</span>}
                     </span>
                     <span className="shrink-0 text-sm text-zinc-300">{VALUE[key](p.value)}</span>
                   </li>
@@ -93,6 +98,7 @@ export default function RankingView({ ranking, userId }: { ranking: GroupRanking
         <li>부자왕과 수집왕은 Game Pass와 PS Plus 게임을 빼고 세요. PlayStation은 다시 동기화해야 PS Plus 게임이 빠져요.</li>
         <li>안 한 게임은 Steam, Epic, PlayStation에서만 알 수 있어요. 플레이 기록이 하나도 없는 계정은 세지 않아요.</li>
         <li>Xbox와 Nintendo는 플레이 시간을 알 수 없어서 미친왕 순위에 들어가지 않아요.</li>
+        {showPower && <li>한전 이벤트 왕은 설정에서 Discord를 연결한 사람만 들어가요. 게임을 켜 두기만 한 시간도 포함돼요.</li>}
       </ul>
     </div>
   );

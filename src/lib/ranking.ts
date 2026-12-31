@@ -1,5 +1,6 @@
 import "server-only";
 import { getDb, plain } from "./db";
+import { getLongestSessions } from "./discordPlay";
 import { TITLE_KEYS, type TitleKey } from "./titles";
 
 /** 순위표에 보여줄 사람 수. 놀림거리가 되지 않게 아래 순위는 보여주지 않는다 */
@@ -8,7 +9,7 @@ const TOP_GAMES = 10;
 /** 혼자서 1위를 하는 일이 없게, 순위를 매기는 데 필요한 최소 인원 */
 export const MIN_PEOPLE = 2;
 
-export type RankedPerson = { id: number; name: string; avatar: number | null; value: number; rank: number };
+export type RankedPerson = { id: number; name: string; avatar: number | null; value: number; rank: number; /** 값 옆에 보여줄 게임 이름 */ game?: string };
 export type RankedGame = {
   title_norm: string;
   title: string;
@@ -64,7 +65,7 @@ export function getGroupRanking(groupId: number): GroupRanking {
 
 /** 칭호별 순위표 */
 export function getBoards(groupId: number): GroupRanking["boards"] {
-  if (countPeople(groupId) < MIN_PEOPLE) return { rich: [], collector: [], crazy: [] };
+  if (countPeople(groupId) < MIN_PEOPLE) return { rich: [], collector: [], crazy: [], power: [] };
   const totals = getDb()
     .prepare(
       `${PER_GAME}
@@ -72,15 +73,20 @@ export function getBoards(groupId: number): GroupRanking["boards"] {
               SUM(p.owned) AS rich, SUM(p.backlog AND NOT p.played) AS collector, SUM(p.minutes) AS crazy
        FROM per_game p JOIN users u ON u.id = p.user_id GROUP BY u.id`,
     )
-    .all(groupId) as ({ id: number; name: string; avatar: number | null } & Record<TitleKey, number>)[];
+    .all(groupId) as ({ id: number; name: string; avatar: number | null } & Record<Exclude<TitleKey, "power">, number>)[];
   // 칭호는 한 명만 받도록 동점이면 플레이 시간(미친왕은 게임 수)이 많은 사람, 그래도 같으면 먼저 가입한 사람이 위로 간다
-  const board = (key: TitleKey, tie: TitleKey): RankedPerson[] =>
+  const board = (key: Exclude<TitleKey, "power">, tie: Exclude<TitleKey, "power">): RankedPerson[] =>
     totals
       .filter((t) => t[key] > 0)
       .sort((a, b) => b[key] - a[key] || b[tie] - a[tie] || a.id - b.id)
       .slice(0, TOP_PEOPLE)
       .map((t, i) => ({ id: t.id, name: t.name, avatar: t.avatar, value: t[key], rank: i + 1 }));
-  return { rich: board("rich", "crazy"), collector: board("collector", "crazy"), crazy: board("crazy", "rich") };
+  // 접속 시간은 게임을 켜 둔 시간이라 플레이 시간(미친왕)과 섞지 않는다. 같으면 먼저 가입한 사람이 위
+  const power = getLongestSessions(groupId)
+    .sort((a, b) => b.minutes - a.minutes || a.id - b.id)
+    .slice(0, TOP_PEOPLE)
+    .map((t, i) => ({ id: t.id, name: t.name, avatar: t.avatar, value: t.minutes, rank: i + 1, game: t.game }));
+  return { power, rich: board("rich", "crazy"), collector: board("collector", "crazy"), crazy: board("crazy", "rich") };
 }
 
 /** 해본 사람이 많은 순, 같으면 다 합친 플레이 시간 순 */

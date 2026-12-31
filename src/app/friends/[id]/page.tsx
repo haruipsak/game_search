@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import LibraryView from "@/components/LibraryView";
+import PlayRecords from "@/components/PlayRecords";
 import ProfileCard from "@/components/ProfileCard";
 import { pageUser } from "@/lib/page";
+import { getPlayRecords } from "@/lib/discordPlay";
 import { getLibrary, getMember } from "@/lib/queries";
 import { getProfile } from "@/lib/profile";
 import { getEarnedTitles } from "@/lib/ranking";
@@ -28,6 +30,7 @@ export default async function FriendLibrary({ params }: { params: Promise<{ id: 
         titles={getEarnedTitles(member.id, user.id)}
       />
       <h1 className="text-2xl font-bold">{member.display_name}의 서재</h1>
+      {libraryVisible && <PlayRecords records={getPlayRecords(member.id, false)} />}
       {libraryVisible ? (
         <LibraryView games={getLibrary(member.id)} emptyText="아직 연결된 게임이 없어요." />
       ) : (

@@ -129,6 +129,39 @@ CREATE TABLE IF NOT EXISTS feedback (
   done INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS feedback_user ON feedback(user_id, created_at);
+
+-- Discord 계정 연결. discord_id 가 NULL 이면 연결 코드만 받은 상태 (코드는 해시만 저장)
+CREATE TABLE IF NOT EXISTS discord_links (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  discord_id TEXT UNIQUE,
+  discord_name TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  enabled_at INTEGER,
+  code_hash TEXT,
+  code_expires_at INTEGER
+);
+
+-- Discord 활동으로 잰 게임별 접속 시간 (끝난 접속만). hidden = 본인이 기록에서 뺀 것
+CREATE TABLE IF NOT EXISTS discord_playtime (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title_norm TEXT NOT NULL,
+  title TEXT NOT NULL,
+  longest_ms INTEGER NOT NULL,
+  total_ms INTEGER NOT NULL,
+  last_played_at INTEGER NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, title_norm)
+);
+
+-- 진행 중인 접속. 끝나면 discord_playtime 에 더하고 지우므로 시작·종료 시각은 남지 않는다
+CREATE TABLE IF NOT EXISTS discord_sessions (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title_norm TEXT NOT NULL,
+  title TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, title_norm)
+);
 `;
 
 /** 기존 DB 에 나중에 추가된 컬럼 (테이블 → 컬럼 → 타입) */
