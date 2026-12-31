@@ -77,17 +77,53 @@ function canKick(actor: MemberRole, target: MemberRole): boolean {
   return actor.is_manager && !target.is_manager;
 }
 
-/** 내가 속한 그룹들과 각 그룹의 멤버 */
-export function getMyGroups(userId: number): MyGroup[] {
+export type GroupSummary = {
+  id: number;
+  name: string;
+  member_count: number;
+  /** 그룹에서 내 역할. 일반 그룹원이면 null */
+  role: "만든 사람" | "관리자" | null;
+  /** 목록에 사진을 보여줄 그룹원 몇 명 */
+  preview: { id: number; display_name: string; avatar_updated_at: number | null }[];
+};
+
+/** 내가 속한 그룹 목록 (그룹원 전체는 getMyGroup 에서) */
+export function listMyGroups(userId: number): GroupSummary[] {
   const db = getDb();
-  const groups = db
+  const rows = db
+    .prepare(
+      `SELECT g.id, g.name, g.owner_id, m.is_manager,
+              (SELECT COUNT(*) FROM group_members c WHERE c.group_id = g.id) AS member_count
+       FROM share_groups g JOIN group_members m ON m.group_id = g.id
+       WHERE m.user_id = ? ORDER BY m.joined_at`,
+    )
+    .all(userId) as { id: number; name: string; owner_id: number | null; is_manager: number; member_count: number }[];
+  const previewOf = db.prepare(
+    `SELECT u.id, u.display_name, u.avatar_updated_at FROM group_members m JOIN users u ON u.id = m.user_id
+     WHERE m.group_id = ? ORDER BY m.joined_at LIMIT 5`,
+  );
+  return rows.map((g) => ({
+    id: g.id,
+    name: g.name,
+    member_count: g.member_count,
+    role: g.owner_id === userId ? "만든 사람" : g.is_manager ? "관리자" : null,
+    preview: previewOf.all(g.id).map(plain) as GroupSummary["preview"],
+  }));
+}
+
+/** 내가 속한 그룹 하나와 그 멤버. 속해 있지 않으면 undefined */
+export function getMyGroup(userId: number, groupId: number): MyGroup | undefined {
+  const db = getDb();
+  const g = db
     .prepare(
       `SELECT g.id, g.name, g.invite_code, g.owner_id, g.discord_invite FROM share_groups g
        JOIN group_members m ON m.group_id = g.id
-       WHERE m.user_id = ? ORDER BY m.joined_at`,
+       WHERE m.user_id = ? AND g.id = ?`,
     )
-    .all(userId)
-    .map(plain) as { id: number; name: string; invite_code: string; owner_id: number | null; discord_invite: string | null }[];
+    .get(userId, groupId) as
+    | { id: number; name: string; invite_code: string; owner_id: number | null; discord_invite: string | null }
+    | undefined;
+  if (!g) return undefined;
   const membersOf = db.prepare(
     `SELECT u.id, u.display_name, u.is_public, u.avatar_updated_at, u.bio, u.gamer_tags, m.is_manager,
             (SELECT COUNT(DISTINCT g.title_norm) FROM games g WHERE g.user_id = u.id) AS game_count
@@ -102,27 +138,25 @@ export function getMyGroups(userId: number): MyGroup[] {
     gamer_tags: string | null;
     is_manager: number;
   };
-  return groups.map((g) => {
-    const members: GroupMember[] = (membersOf.all(g.id) as Row[]).map((m) => ({
-      ...m,
-      gamer_tags: parseTags(m.gamer_tags),
-      is_owner: m.id === g.owner_id,
-      is_manager: !!m.is_manager,
-    }));
-    const isOwner = g.owner_id === userId;
-    const me = members.find((m) => m.id === userId);
-    return {
-      id: g.id,
-      name: g.name,
-      invite_code: g.invite_code,
-      discord_invite: g.discord_invite,
-      is_owner: isOwner,
-      can_manage: isOwner || !!me?.is_manager,
-      kickable_ids: me ? members.filter((t) => canKick(me, t)).map((t) => t.id) : [],
-      members,
-      bans: isOwner ? (bansOf.all(g.id).map(plain) as BannedMember[]) : [],
-    };
-  });
+  const members: GroupMember[] = (membersOf.all(g.id) as Row[]).map((m) => ({
+    ...m,
+    gamer_tags: parseTags(m.gamer_tags),
+    is_owner: m.id === g.owner_id,
+    is_manager: !!m.is_manager,
+  }));
+  const isOwner = g.owner_id === userId;
+  const me = members.find((m) => m.id === userId);
+  return {
+    id: g.id,
+    name: g.name,
+    invite_code: g.invite_code,
+    discord_invite: g.discord_invite,
+    is_owner: isOwner,
+    can_manage: isOwner || !!me?.is_manager,
+    kickable_ids: me ? members.filter((t) => canKick(me, t)).map((t) => t.id) : [],
+    members,
+    bans: isOwner ? (bansOf.all(g.id).map(plain) as BannedMember[]) : [],
+  };
 }
 
 function groupCount(userId: number): number {

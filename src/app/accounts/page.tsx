@@ -4,12 +4,10 @@ import { getEmail } from "@/lib/email";
 import { mailReady } from "@/lib/mail";
 import { getAccounts } from "@/lib/queries";
 import { getDb, plain } from "@/lib/db";
-import { getProfile } from "@/lib/profile";
 import { countNewFeedback } from "@/lib/feedback";
 import { AUTH_CODE_URL } from "@/lib/platforms/epic";
 import AccountsView from "./AccountsView";
 import EmailForm from "./EmailForm";
-import ProfileForm from "./ProfileForm";
 import SettingsForm from "./SettingsForm";
 import WithdrawButton from "./WithdrawButton";
 
@@ -20,11 +18,6 @@ export default async function AccountsPage() {
   const manualGames = db
     .prepare("SELECT id, platform, title FROM games WHERE user_id = ? AND manual = 1 ORDER BY title COLLATE NOCASE")
     .all(user.id).map(plain) as { id: number; platform: string; title: string }[];
-  // '자주 하는 게임' 고르기용: 여러 플랫폼에 있는 같은 게임은 하나로
-  const games = db
-    .prepare("SELECT title_norm, MIN(title) AS title FROM games WHERE user_id = ? GROUP BY title_norm ORDER BY title COLLATE NOCASE")
-    .all(user.id).map(plain) as { title_norm: string; title: string }[];
-  const profile = getProfile(user.id);
   const newFeedback = user.is_admin ? countNewFeedback() : 0;
 
   return (
@@ -36,16 +29,7 @@ export default async function AccountsPage() {
         </p>
       </div>
       <AccountsView accounts={accounts} manualGames={manualGames} epicAuthUrl={AUTH_CODE_URL} />
-      <ProfileForm
-        userId={user.id}
-        name={user.display_name}
-        avatarUpdatedAt={profile.avatar_updated_at}
-        bio={profile.bio}
-        tags={profile.gamer_tags}
-        favorites={profile.favorites.map(({ title_norm, title }) => ({ title_norm, title }))}
-        games={games}
-      />
-      <SettingsForm displayName={user.display_name} isPublic={!!user.is_public} />
+      <SettingsForm isPublic={!!user.is_public} />
       {mailReady() && <EmailForm email={getEmail(user.id)} />}
       {!!user.is_admin && (
         <Link
