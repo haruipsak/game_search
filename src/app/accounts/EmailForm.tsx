@@ -2,17 +2,30 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import EmailInput from "@/components/EmailInput";
+import PasswordInput from "@/components/PasswordInput";
 
-const input = "rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm";
 const btn = "rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50";
+const primary = `${btn} bg-white text-black`;
+const secondary = `${btn} border border-zinc-700 text-zinc-300`;
 
-/** 비밀번호 찾기에 쓸 이메일 등록·변경·삭제 */
+/**
+ * 비밀번호 찾기에 쓸 이메일 등록·변경·삭제.
+ * 이메일과 비밀번호를 한 화면에 두면 브라우저가 로그인 창으로 보고 저장된 아이디를 띄워서, 단계를 나눠 하나씩 묻는다
+ */
+type Step = "idle" | "email" | "password" | "code" | "remove";
+
 export default function EmailForm({ email }: { email: string | null }) {
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>(email ? "idle" : "email");
+  const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  function go(next: Step) {
+    setStep(next);
+    setMsg(null);
+  }
 
   async function call(body: Record<string, unknown>, okText: string): Promise<boolean> {
     setBusy(true);
@@ -30,27 +43,24 @@ export default function EmailForm({ email }: { email: string | null }) {
     }
   }
 
-  async function send(e: React.FormEvent<HTMLFormElement>) {
+  async function submitPassword(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const { email, password } = Object.fromEntries(new FormData(e.currentTarget));
-    if (await call({ action: "send", email, password }, "인증번호를 보냈어요. 안 보이면 스팸함도 확인해 주세요.")) setSentTo(String(email));
-  }
-
-  async function verify(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (await call({ action: "verify", code: new FormData(e.currentTarget).get("code") }, "이메일을 등록했어요.")) {
-      setSentTo(null);
-      setEditing(false);
+    const password = new FormData(e.currentTarget).get("confirm");
+    if (step === "remove") {
+      if (!(await call({ action: "remove", password }, "이메일을 지웠어요."))) return;
+      setAddress("");
+      setStep("email");
       router.refresh();
+    } else if (await call({ action: "send", email: address, password }, "인증번호를 보냈어요. 안 보이면 스팸함도 확인해 주세요.")) {
+      setStep("code");
     }
   }
 
-  async function remove(e: React.MouseEvent<HTMLButtonElement>) {
-    const password = new FormData(e.currentTarget.form!).get("password");
-    if (!password) return setMsg({ ok: false, text: "비밀번호를 입력해 주세요." });
-    if (!confirm("등록한 이메일을 지울까요? 비밀번호를 잊으면 찾을 수 없게 돼요.")) return;
-    if (await call({ action: "remove", password }, "이메일을 지웠어요.")) {
-      setEditing(false);
+  async function submitCode(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (await call({ action: "verify", code: new FormData(e.currentTarget).get("code") }, "이메일을 등록했어요.")) {
+      setAddress("");
+      setStep("idle");
       router.refresh();
     }
   }
@@ -61,9 +71,72 @@ export default function EmailForm({ email }: { email: string | null }) {
         <h2 className="text-lg font-semibold">비밀번호 찾기 이메일</h2>
         <p className="text-sm text-zinc-400">비밀번호를 잊었을 때 인증번호를 받을 주소예요. 다른 사람에게 보이지 않고, 비밀번호 찾기에만 써요.</p>
       </div>
-      {sentTo ? (
-        <form onSubmit={verify} className="space-y-2">
-          <p className="text-sm text-zinc-300">{sentTo} 로 보낸 6자리 번호를 5분 안에 입력해 주세요.</p>
+
+      {step === "idle" && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="mr-1 break-all">{email}</span>
+          <button type="button" onClick={() => go("email")} className={secondary}>
+            변경
+          </button>
+          <button type="button" onClick={() => go("remove")} className={`${btn} text-red-400`}>
+            지우기
+          </button>
+        </div>
+      )}
+
+      {step === "email" && (
+        <form
+          className="max-w-sm space-y-2 text-sm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            go("password");
+          }}
+        >
+          <EmailInput value={address} onChange={setAddress} label={email ? "새 이메일 주소" : "이메일 주소"} />
+          <div className="flex gap-2">
+            <button className={primary}>다음</button>
+            {email && (
+              <button type="button" onClick={() => go("idle")} className={secondary}>
+                취소
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+
+      {(step === "password" || step === "remove") && (
+        <form key={step} onSubmit={submitPassword} className="max-w-sm space-y-2">
+          <p className="text-sm break-all text-zinc-300">
+            {step === "remove"
+              ? `${email} 을 지울까요? 비밀번호를 잊으면 찾을 수 없게 돼요. 지우려면 같겜 비밀번호를 입력해 주세요.`
+              : `${address} 로 인증번호를 보낼게요. 본인 확인을 위해 같겜 비밀번호를 입력해 주세요.`}
+          </p>
+          <PasswordInput
+            name="confirm"
+            // 저장된 다른 아이디·비밀번호 목록이 뜨지 않게 한다. off 는 브라우저가 비밀번호 칸에서 무시한다
+            autoComplete="one-time-code"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            placeholder="같겜 비밀번호"
+            aria-label="같겜 비밀번호"
+            required
+            autoFocus
+          />
+          <div className="flex gap-2">
+            <button disabled={busy} className={step === "remove" ? `${btn} bg-red-600 text-white` : primary}>
+              {busy ? "처리 중..." : step === "remove" ? "이메일 지우기" : "인증번호 받기"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => go(step === "remove" ? "idle" : "email")} className={secondary}>
+              {step === "remove" ? "취소" : "이전"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {step === "code" && (
+        <form onSubmit={submitCode} className="space-y-2">
+          <p className="text-sm break-all text-zinc-300">{address} 로 보낸 6자리 번호를 5분 안에 입력해 주세요.</p>
           <div className="flex flex-wrap gap-2">
             <input
               name="code"
@@ -72,67 +145,21 @@ export default function EmailForm({ email }: { email: string | null }) {
               pattern="[0-9]{6}"
               maxLength={6}
               required
+              autoFocus
               placeholder="인증번호 6자리"
               aria-label="인증번호"
-              className={input}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
             />
-            <button disabled={busy} className={`${btn} bg-white text-black`}>
+            <button disabled={busy} className={primary}>
               확인
             </button>
-            <button type="button" onClick={() => setSentTo(null)} className={`${btn} border border-zinc-700 text-zinc-300`}>
+            <button type="button" disabled={busy} onClick={() => go("email")} className={secondary}>
               다시 입력
             </button>
           </div>
         </form>
-      ) : email && !editing ? (
-        <p className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="break-all">{email}</span>
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(true);
-              setMsg(null);
-            }}
-            className={`${btn} border border-zinc-700 text-zinc-300`}
-          >
-            변경 또는 삭제
-          </button>
-        </p>
-      ) : (
-        <form onSubmit={send} className="flex flex-wrap gap-2">
-          <input
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            placeholder={email ? "새 이메일 주소" : "이메일 주소"}
-            aria-label="이메일 주소"
-            className={input}
-          />
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            placeholder="현재 비밀번호"
-            aria-label="현재 비밀번호"
-            className={input}
-          />
-          <button disabled={busy} className={`${btn} bg-white text-black`}>
-            {busy ? "처리 중..." : "인증번호 받기"}
-          </button>
-          {email && (
-            <>
-              <button type="button" disabled={busy} onClick={remove} className={`${btn} text-red-400`}>
-                이메일 지우기
-              </button>
-              <button type="button" onClick={() => setEditing(false)} className={`${btn} border border-zinc-700 text-zinc-300`}>
-                취소
-              </button>
-            </>
-          )}
-        </form>
       )}
+
       {msg && (
         <p role="status" className={`text-sm ${msg.ok ? "text-green-400" : "text-red-400"}`}>
           {msg.text}
