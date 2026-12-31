@@ -14,6 +14,8 @@ export type FetchedGame = {
   playtimeMinutes?: number | null;
   lastPlayedAt?: number | null; // epoch ms
   isGamepass?: boolean;
+  /** PS Plus 구독으로 받은 게임인지. 알 수 없으면 비워 둔다 */
+  isPsPlus?: boolean;
 };
 
 export type LinkResult = {

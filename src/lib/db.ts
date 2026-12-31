@@ -141,6 +141,10 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
     avatar_updated_at: "INTEGER",
     email: "TEXT", // 비밀번호 찾기용. 인증을 마친 주소만 소문자로 저장
   },
+  games: {
+    // PS Plus 구독으로 받은 게임인지 (PlayStation 만). NULL = 모름 (이 컬럼이 생긴 뒤 아직 동기화하지 않음)
+    is_psplus: "INTEGER",
+  },
   share_groups: {
     discord_invite: "TEXT", // 그룹의 Discord 서버 초대 링크 (https://discord.gg/xxxx)
   },

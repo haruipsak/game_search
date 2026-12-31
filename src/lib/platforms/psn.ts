@@ -57,8 +57,10 @@ type PlayedTitle = {
   category?: string;
   playDuration?: string;
   lastPlayedDateTime?: string;
+  /** "ps_plus" = 구독으로 받음. 그 외는 구매("none(purchased)", "none_purchased"), 디스크 등("other") */
+  service?: string;
 };
-type PurchasedGame = { titleId: string; name: string; image?: { url?: string }; isActive?: boolean };
+type PurchasedGame = { titleId: string; name: string; image?: { url?: string }; isActive?: boolean; membership?: "NONE" | "PS_PLUS" };
 
 export async function sync(creds: Creds | null): Promise<SyncResult> {
   if (!creds?.refreshToken) throw new PlatformError("PSN 계정을 다시 연결해주세요.");
@@ -72,6 +74,8 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
   const auth: Auth = tokens;
 
   const byTitle = new Map<string, FetchedGame>();
+  /** 같은 게임을 사기도 하고 PS Plus 로도 받았다면(PS4/PS5 판 등) 산 것으로 본다 */
+  const mergePsPlus = (a?: boolean, b?: boolean) => (a === undefined ? b : b === undefined ? a : a && b);
 
   // 1) 플레이 기록 (디스크 게임 포함, 플레이 시간 있음)
   for (let offset = 0, page = 0; page < 20; page++) {
@@ -83,12 +87,14 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
     for (const t of r.titles ?? []) {
       const title = t.localizedName || t.name;
       if (!title) continue;
-      byTitle.set(normalizeTitle(title), {
+      const key = normalizeTitle(title);
+      byTitle.set(key, {
         externalId: t.titleId,
         title,
         imageUrl: t.localizedImageUrl || t.imageUrl || null,
         playtimeMinutes: parseDuration(t.playDuration),
         lastPlayedAt: t.lastPlayedDateTime ? Date.parse(t.lastPlayedDateTime) : null,
+        isPsPlus: mergePsPlus(byTitle.get(key)?.isPsPlus, t.service ? t.service === "ps_plus" : undefined),
       });
     }
     if (!r.nextOffset || !r.titles?.length) break;
@@ -105,7 +111,10 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
       for (const g of games) {
         if (!g.name || g.isActive === false) continue;
         const key = normalizeTitle(g.name);
-        if (!byTitle.has(key)) byTitle.set(key, { externalId: g.titleId, title: g.name, imageUrl: g.image?.url ?? null });
+        const isPsPlus = g.membership ? g.membership === "PS_PLUS" : undefined;
+        const known = byTitle.get(key);
+        if (known) known.isPsPlus = mergePsPlus(known.isPsPlus, isPsPlus);
+        else byTitle.set(key, { externalId: g.titleId, title: g.name, imageUrl: g.image?.url ?? null, isPsPlus });
       }
       start += games.length;
       if (games.length < 100) break;
