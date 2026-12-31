@@ -25,7 +25,7 @@ export default function ProfileCard({
           <div className="flex items-center gap-2">
             <h2 className="truncate text-lg font-semibold">{name}</h2>
             {editable && (
-              <Link href="/accounts#profile" className="text-xs text-zinc-400 underline hover:text-white">
+              <Link href="/profile" className="text-xs text-zinc-400 underline hover:text-white">
                 프로필 편집
               </Link>
             )}

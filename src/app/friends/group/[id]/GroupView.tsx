@@ -11,16 +11,31 @@ import { copyText } from "@/lib/clipboard";
 const input = "rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm";
 const btn = "rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50";
 
-export default function GroupsView({ groups, userId }: { groups: MyGroup[]; userId: number }) {
+/** 처음에 보여줄 그룹원 수. 많으면 더 보기로 늘린다 */
+const PAGE = 24;
+
+/** 그룹 하나의 화면: 초대코드, 관리, 그룹원 */
+export default function GroupView({ group: g, userId }: { group: MyGroup; userId: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const owner = g.members.find((m) => m.is_owner);
+  const q = query.trim().toLowerCase();
+  const members = q ? g.members.filter((m) => m.display_name.toLowerCase().includes(q)) : g.members;
 
   async function call(body: Record<string, unknown>, okText: string) {
     setBusy(true);
     const res = await fetch("/api/groups", { method: "POST", body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
+    // 나간 그룹 화면은 더 이상 볼 수 없으니 목록으로
+    if (res.ok && body.action === "leave") {
+      router.push("/friends");
+      return true;
+    }
     setMsg({ ok: res.ok, text: res.ok ? okText : (data.error ?? "실패했어요.") });
     router.refresh();
     return res.ok;
@@ -36,137 +51,116 @@ export default function GroupsView({ groups, userId }: { groups: MyGroup[]; user
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <form
-          className="flex gap-2 rounded-xl border border-zinc-800 p-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const form = e.currentTarget;
-            if (await call({ action: "create", name: new FormData(form).get("name") }, "그룹을 만들었어요.")) form.reset();
-          }}
-        >
-          <input name="name" required maxLength={30} placeholder="새 그룹 이름 (예: 대학 동기)" className={`${input} w-full`} />
-          <button disabled={busy} className={`${btn} shrink-0 bg-white text-black`}>
-            만들기
-          </button>
-        </form>
-        <form
-          className="flex gap-2 rounded-xl border border-zinc-800 p-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const form = e.currentTarget;
-            if (await call({ action: "join", code: new FormData(form).get("code") }, "그룹에 들어갔어요.")) form.reset();
-          }}
-        >
-          <input name="code" required placeholder="다른 그룹 초대코드" autoComplete="off" className={`${input} w-full uppercase`} />
-          <button disabled={busy} className={`${btn} shrink-0 bg-white text-black`}>
-            참여
-          </button>
-        </form>
-      </div>
-
       {msg && <p className={`text-sm ${msg.ok ? "text-green-400" : "text-red-400"}`}>{msg.text}</p>}
 
-      {groups.length === 0 && (
-        <p className="py-10 text-center text-zinc-400">
-          아직 속한 그룹이 없어요. 그룹을 만들어서 초대코드를 친구에게 알려주거나, 받은 코드로 참여하세요.
-        </p>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-2xl font-bold">{g.name}</h1>
+        <span className="text-sm text-zinc-400">· {g.members.length}명</span>
+        {owner && (
+          <Link
+            href={owner.id === userId ? "/library" : `/friends/${owner.id}`}
+            className="flex items-center gap-1.5 rounded-full border border-zinc-800 py-0.5 pr-2.5 pl-0.5 text-xs text-zinc-300 hover:border-zinc-600"
+          >
+            <Avatar userId={owner.id} name={owner.display_name} updatedAt={owner.avatar_updated_at} size={20} />
+            <span className="text-zinc-500">만든 사람</span>
+            {owner.display_name}
+            {owner.id === userId && <span className="text-zinc-500">(나)</span>}
+          </Link>
+        )}
+        {g.discord_invite && (
+          <a
+            href={g.discord_invite}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={`${btn} bg-indigo-600 text-white hover:bg-indigo-500`}
+          >
+            Discord 서버 참가
+          </a>
+        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-zinc-400">초대코드</span>
+          <code className="rounded bg-zinc-800 px-2 py-1 font-mono tracking-wider">{g.invite_code}</code>
+          <button disabled={busy} onClick={() => copy(g.invite_code)} className={`${btn} border border-zinc-700`}>
+            복사
+          </button>
+          {g.is_owner && (
+            <button
+              disabled={busy}
+              onClick={() =>
+                confirm("초대코드를 새로 만들까요? 예전 코드로는 더 이상 가입하거나 참여할 수 없어요.") &&
+                call({ action: "regenerate", groupId: g.id }, "초대코드를 새로 만들었어요.")
+              }
+              className={`${btn} border border-zinc-700 text-zinc-300`}
+            >
+              코드 재발급
+            </button>
+          )}
+          <button
+            disabled={busy}
+            onClick={() =>
+              confirm(
+                g.members.length === 1
+                  ? `'${g.name}' 그룹에서 나가면 그룹이 삭제돼요. 나갈까요?`
+                  : `'${g.name}' 그룹에서 나갈까요? 이 그룹 사람들과는 서로 라이브러리가 안 보이게 돼요.`,
+              ) && call({ action: "leave", groupId: g.id }, "그룹에서 나왔어요.")
+            }
+            className={`${btn} border border-zinc-700 text-zinc-400 hover:text-red-400`}
+          >
+            나가기
+          </button>
+        </div>
+      </div>
 
-      {groups.map((g) => {
-        const owner = g.members.find((m) => m.is_owner);
-        return (
-        <section key={g.id} className="space-y-3 rounded-xl border border-zinc-800 p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold">{g.name}</h2>
-            <span className="text-sm text-zinc-400">· {g.members.length}명</span>
-            {owner && (
-              <Link
-                href={owner.id === userId ? "/" : `/friends/${owner.id}`}
-                className="flex items-center gap-1.5 rounded-full border border-zinc-800 py-0.5 pr-2.5 pl-0.5 text-xs text-zinc-300 hover:border-zinc-600"
-              >
-                <Avatar userId={owner.id} name={owner.display_name} updatedAt={owner.avatar_updated_at} size={20} />
-                <span className="text-zinc-500">만든 사람</span>
-                {owner.display_name}
-                {owner.id === userId && <span className="text-zinc-500">(나)</span>}
+      {g.can_manage && <ManagePanel g={g} userId={userId} busy={busy} call={call} />}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-semibold">그룹원</h2>
+        {g.members.length > PAGE && (
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setShown(PAGE);
+            }}
+            placeholder="이름으로 찾기"
+            aria-label="그룹원 이름으로 찾기"
+            className={input}
+          />
+        )}
+      </div>
+      {members.length === 0 && <p className="text-sm text-zinc-400">그 이름의 그룹원이 없어요.</p>}
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {members.slice(0, shown).map((m) => {
+          const me = m.id === userId;
+          const visible = !!m.is_public || me;
+          // 카드 안에 복사 버튼이 있어서 카드 전체가 아니라 이름 줄만 링크로 둔다
+          return (
+            <li key={m.id} className="space-y-2 rounded-lg border border-zinc-800 p-3">
+              <Link href={me ? "/library" : `/friends/${m.id}`} className="group flex items-center gap-2.5">
+                <Avatar userId={m.id} name={m.display_name} updatedAt={m.avatar_updated_at} size={36} />
+                <div className="min-w-0">
+                  <p className="truncate font-medium group-hover:underline">
+                    {m.display_name} {me && <span className="text-xs text-zinc-400">(나)</span>}
+                    {m.is_owner && <span className="ml-1 rounded bg-zinc-700 px-1 py-0.5 text-[10px] text-zinc-200">만든 사람</span>}
+                    {m.is_manager && (
+                      <span className="ml-1 rounded bg-amber-600/70 px-1 py-0.5 text-[10px] text-white">관리자</span>
+                    )}
+                  </p>
+                  <p className="text-xs text-zinc-400">{visible ? `게임 ${m.game_count}개` : "라이브러리 비공개"}</p>
+                </div>
               </Link>
-            )}
-            {g.discord_invite && (
-              <a
-                href={g.discord_invite}
-                target="_blank"
-                rel="noreferrer noopener"
-                className={`${btn} bg-indigo-600 text-white hover:bg-indigo-500`}
-              >
-                Discord 서버 참가
-              </a>
-            )}
-            <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-zinc-400">초대코드</span>
-              <code className="rounded bg-zinc-800 px-2 py-1 font-mono tracking-wider">{g.invite_code}</code>
-              <button disabled={busy} onClick={() => copy(g.invite_code)} className={`${btn} border border-zinc-700`}>
-                복사
-              </button>
-              {g.is_owner && (
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    confirm("초대코드를 새로 만들까요? 예전 코드로는 더 이상 가입하거나 참여할 수 없어요.") &&
-                    call({ action: "regenerate", groupId: g.id }, "초대코드를 새로 만들었어요.")
-                  }
-                  className={`${btn} border border-zinc-700 text-zinc-300`}
-                >
-                  코드 재발급
-                </button>
-              )}
-              <button
-                disabled={busy}
-                onClick={() =>
-                  confirm(
-                    g.members.length === 1
-                      ? `'${g.name}' 그룹에서 나가면 그룹이 삭제돼요. 나갈까요?`
-                      : `'${g.name}' 그룹에서 나갈까요? 이 그룹 사람들과는 서로 라이브러리가 안 보이게 돼요.`,
-                  ) && call({ action: "leave", groupId: g.id }, "그룹에서 나왔어요.")
-                }
-                className={`${btn} border border-zinc-700 text-zinc-400 hover:text-red-400`}
-              >
-                나가기
-              </button>
-            </div>
-          </div>
-
-          {g.can_manage && <ManagePanel g={g} userId={userId} busy={busy} call={call} />}
-
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {g.members.map((m) => {
-              const me = m.id === userId;
-              const visible = !!m.is_public || me;
-              // 카드 안에 복사 버튼이 있어서 카드 전체가 아니라 이름 줄만 링크로 둔다
-              return (
-                <li key={m.id} className="space-y-2 rounded-lg border border-zinc-800 p-3">
-                  <Link href={me ? "/" : `/friends/${m.id}`} className="group flex items-center gap-2.5">
-                    <Avatar userId={m.id} name={m.display_name} updatedAt={m.avatar_updated_at} size={36} />
-                    <div className="min-w-0">
-                      <p className="truncate font-medium group-hover:underline">
-                        {m.display_name} {me && <span className="text-xs text-zinc-400">(나)</span>}
-                        {m.is_owner && <span className="ml-1 rounded bg-zinc-700 px-1 py-0.5 text-[10px] text-zinc-200">만든 사람</span>}
-                        {m.is_manager && (
-                          <span className="ml-1 rounded bg-amber-600/70 px-1 py-0.5 text-[10px] text-white">관리자</span>
-                        )}
-                      </p>
-                      <p className="text-xs text-zinc-400">{visible ? `게임 ${m.game_count}개` : "라이브러리 비공개"}</p>
-                    </div>
-                  </Link>
-                  {m.bio && <p className="line-clamp-2 text-sm text-zinc-300">{m.bio}</p>}
-                  <GamerTags tags={m.gamer_tags} compact />
-                </li>
-              );
-            })}
-          </ul>
-
-        </section>
-        );
-      })}
+              {m.bio && <p className="line-clamp-2 text-sm text-zinc-300">{m.bio}</p>}
+              <GamerTags tags={m.gamer_tags} compact />
+            </li>
+          );
+        })}
+      </ul>
+      {members.length > shown && (
+        <button onClick={() => setShown((n) => n + PAGE)} className={`${btn} w-full border border-zinc-700 text-zinc-300`}>
+          더 보기 ({members.length - shown}명 남음)
+        </button>
+      )}
     </div>
   );
 }

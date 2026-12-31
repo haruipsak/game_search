@@ -27,6 +27,43 @@ export function getLibrary(userId: number): GameRow[] {
     .all(userId).map(plain) as GameRow[];
 }
 
+export type HomeSummary = {
+  /** 여러 플랫폼에 있는 같은 게임은 하나로 센 수 */
+  gameCount: number;
+  platforms: { platform: string; count: number }[];
+  /** 최근에 한 게임 제목 (최대 3개) */
+  recent: string[];
+  gamepassCount: number;
+  /** Game Pass 카탈로그 중 내 서재에도 있는 게임 수 */
+  gamepassMine: number;
+};
+
+/** 홈 화면에 보여줄 요약 */
+export function getHomeSummary(userId: number): HomeSummary {
+  const db = getDb();
+  const count = (sql: string, ...args: number[]) => (db.prepare(sql).get(...args) as { c: number }).c;
+  return {
+    gameCount: count("SELECT COUNT(DISTINCT title_norm) AS c FROM games WHERE user_id = ?", userId),
+    platforms: db
+      .prepare("SELECT platform, COUNT(DISTINCT title_norm) AS count FROM games WHERE user_id = ? GROUP BY platform ORDER BY count DESC")
+      .all(userId)
+      .map(plain) as HomeSummary["platforms"],
+    recent: (
+      db
+        .prepare(
+          `SELECT MIN(title) AS title FROM games WHERE user_id = ? AND last_played_at IS NOT NULL
+           GROUP BY title_norm ORDER BY MAX(last_played_at) DESC LIMIT 3`,
+        )
+        .all(userId) as { title: string }[]
+    ).map((r) => r.title),
+    gamepassCount: count("SELECT COUNT(DISTINCT title_norm) AS c FROM gamepass_catalog"),
+    gamepassMine: count(
+      "SELECT COUNT(DISTINCT title_norm) AS c FROM games WHERE user_id = ? AND title_norm IN (SELECT title_norm FROM gamepass_catalog)",
+      userId,
+    ),
+  };
+}
+
 export type AccountInfo = {
   id: number;
   platform: string;

@@ -37,6 +37,7 @@ export default function ProfileForm({
   const [busy, setBusy] = useState(false);
   const [pickingEmoji, setPickingEmoji] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [nameValue, setName] = useState(name);
   const [bioValue, setBio] = useState(bio);
   const [tagValues, setTags] = useState<Tags>(tags);
   const [favs, setFavs] = useState<Fav[]>(favorites);
@@ -80,7 +81,7 @@ export default function ProfileForm({
     setBusy(true);
     const res = await fetch("/api/me", {
       method: "PATCH",
-      body: JSON.stringify({ bio: bioValue, gamerTags: tagValues, favorites: favs.map((f) => f.title_norm) }),
+      body: JSON.stringify({ displayName: nameValue, bio: bioValue, gamerTags: tagValues, favorites: favs.map((f) => f.title_norm) }),
     });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
@@ -89,12 +90,7 @@ export default function ProfileForm({
   }
 
   return (
-    <section id="profile" className="scroll-mt-20 space-y-4 rounded-xl border border-zinc-800 p-4">
-      <div>
-        <h2 className="text-lg font-semibold">프로필</h2>
-        <p className="text-sm text-zinc-400">같은 그룹 친구들에게 보여요. 친구 추가 정보는 라이브러리를 비공개로 해도 공유돼요.</p>
-      </div>
-
+    <section className="space-y-4 rounded-xl border border-zinc-800 p-4">
       <div className="flex flex-wrap items-center gap-3">
         <Avatar userId={userId} name={name} updatedAt={avatarUpdatedAt} size={64} />
         <input
@@ -142,6 +138,11 @@ export default function ProfileForm({
       )}
 
       <form onSubmit={save} className="space-y-4">
+        <label className="block space-y-1 text-sm">
+          <span className="text-zinc-400">표시 이름</span>
+          <input value={nameValue} onChange={(e) => setName(e.target.value)} required maxLength={30} className={input} />
+        </label>
+
         <label className="block space-y-1 text-sm">
           <span className="text-zinc-400">한 줄 소개 ({bioValue.length}/100)</span>
           <input
