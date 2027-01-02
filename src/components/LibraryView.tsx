@@ -35,7 +35,8 @@ type Merged = {
   lastPlayed: number;
   gamepass: boolean;
   hidden: boolean;
-  adult: boolean;
+  /** 1 성인 게임, 2 Steam 에서 지워져 확인할 수 없음 */
+  adult: number;
   entries: LibraryGame[];
 };
 
@@ -65,7 +66,7 @@ export default function LibraryView({ games, emptyText, editable = false }: { ga
     for (const g of games) {
       let m = map.get(g.title_norm);
       if (!m) {
-        m = { key: g.title_norm, title: g.title, sub: g.title_en !== g.title ? g.title_en : null, names: g.names, image: null, platforms: [], playtime: 0, lastPlayed: 0, gamepass: false, hidden: !!g.hidden, adult: !!g.adult, entries: [] };
+        m = { key: g.title_norm, title: g.title, sub: g.title_en !== g.title ? g.title_en : null, names: g.names, image: null, platforms: [], playtime: 0, lastPlayed: 0, gamepass: false, hidden: !!g.hidden, adult: g.adult, entries: [] };
         map.set(g.title_norm, m);
       }
       m.entries.push(g);
@@ -162,6 +163,11 @@ export default function LibraryView({ games, emptyText, editable = false }: { ga
       </p>
 
       {editable && <p className="text-xs text-zinc-500">게임 그림의 눈 모양을 누르면 그룹 사람들에게 숨기거나 보여줄 수 있어요.</p>}
+      {editable && merged.some((m) => m.adult === 2 && m.hidden) && (
+        <p className="text-xs break-keep text-zinc-500">
+          ‘확인 안 됨’은 Steam에서 지워져 성인 게임인지 알 수 없는 게임이라 우선 숨겼어요. 성인 게임이 아니면 눈 모양을 눌러 보여주세요.
+        </p>
+      )}
 
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {list.map((m) => (
@@ -198,7 +204,8 @@ export default function LibraryView({ games, emptyText, editable = false }: { ga
                   <PlatformBadge key={p} platform={p} />
                 ))}
                 {editable && m.hidden && <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-black">나만 보기</span>}
-                {editable && m.adult && <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold">성인</span>}
+                {editable && m.adult === 2 && <span className="rounded bg-amber-700 px-1.5 py-0.5 text-[10px] font-semibold">확인 안 됨</span>}
+                {editable && m.adult === 1 && <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold">성인</span>}
                 {m.gamepass && (
                   <span className="rounded bg-green-500 px-1.5 py-0.5 text-[10px] font-semibold text-black">Game Pass</span>
                 )}

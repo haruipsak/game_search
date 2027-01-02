@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ConsentDialog from "./ConsentDialog";
+import SiteNotice from "./SiteNotice";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -84,9 +85,11 @@ export default function LoginPage() {
           </Link>
         </p>
       )}
-      <p className="text-center text-sm">
+      <p className="flex flex-wrap justify-center gap-x-3 gap-y-2 text-sm">
+        <SiteNotice />
+        <span className="text-zinc-600" aria-hidden>·</span>
         <Link href="/guide" className="text-zinc-400 hover:text-white">
-          같겜은 어떤 곳인가요?
+          무엇을 할 수 있나요?
         </Link>
       </p>
       {asking && (

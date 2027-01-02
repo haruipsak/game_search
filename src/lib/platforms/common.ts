@@ -18,6 +18,8 @@ export type FetchedGame = {
   isGamepass?: boolean;
   /** PS Plus 구독으로 받은 게임인지. 알 수 없으면 비워 둔다 */
   isPsPlus?: boolean;
+  /** 플랫폼이 성인용(성적인 내용)으로 표시한 게임인지. 내용 표시가 아예 없으면 비워 둔다 */
+  adult?: boolean;
 };
 
 export type LinkResult = {

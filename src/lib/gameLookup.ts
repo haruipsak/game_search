@@ -3,6 +3,7 @@ import { getDb, normalizeTitle, tx } from "./db";
 import { KO_OFFICIAL, KO_WIKI, learnName } from "./gameNames";
 import { chunk, fetchJson } from "./platforms/common";
 import { refreshGamePassCatalog } from "./platforms/gamepass";
+import { isAdult } from "./platforms/steam";
 
 /**
  * 공개된 곳(Steam 상점, 위키데이터)에서 게임의 한국어 이름과 그림을 찾아 사전을 채운다.
@@ -16,9 +17,6 @@ const RECHECK_MS = 30 * 86400_000;
 /** 그림이 없는 게임을 한 번에 찾아보는 수와 간격 (Steam 상점의 요청 제한 때문에 천천히) */
 const IMAGE_BATCH = 100;
 const IMAGE_GAP_MS = 1500;
-
-/** Steam 내용 표시: 3 성인 전용 성적인 내용, 4 잦은 노출이나 성적인 내용. 1(일부 노출)은 엘든 링 같은 보통 게임에도 흔해서 뺀다 */
-const ADULT_DESCRIPTORS = [3, 4];
 
 type StoreItem = { id: number; success: number; name?: string; content_descriptorids?: number[]; assets?: { asset_url_format?: string; header?: string } };
 
@@ -57,8 +55,30 @@ async function updateSteamApps() {
 
 /** 처음 보는 Steam 게임을 저장하기 전에 미리 확인한다. 성인 게임이 잠깐이라도 남에게 보이지 않게 */
 export async function checkNewSteamApps(ids: string[]) {
-  const known = getDb().prepare("SELECT 1 FROM steam_apps WHERE appid = ?");
+  const known = getDb().prepare("SELECT 1 FROM steam_apps WHERE appid = ? AND checked_at > 0");
   for (const part of chunk(ids.filter((id) => !known.get(id)), 100)) await saveSteamApps(part);
+}
+
+/**
+ * Steam 게임이 성인용인지 사전(game_names.adult)에 적는다. 같은 이름의 게임이 여러 개면 하나라도 성인용이면 성인용.
+ * 상점에서 완전히 지워져 알 수 없는 게임은 2 로 적어 숨긴다. Xbox·Epic·PlayStation 에도 있는 게임은 성인용일 리가 없어 숨기지 않는다
+ */
+export function markAdult(titleNorms: Iterable<string>) {
+  const db = getDb();
+  const find = db.prepare(
+    `SELECT MAX(s.adult = 1 OR s.owned_adult = 1) AS adult, MAX(s.adult = 0 OR s.owned_adult = 0) AS safe, MIN(COALESCE(s.checked_at, 0)) AS checked,
+            EXISTS (SELECT 1 FROM games o WHERE o.title_norm = ? AND o.platform IN ('xbox', 'epic', 'psn')) AS elsewhere
+     FROM games g LEFT JOIN steam_apps s ON s.appid = g.external_id WHERE g.title_norm = ? AND g.platform = 'steam' AND g.manual = 0`,
+  );
+  const set = db.prepare("UPDATE game_names SET adult = ? WHERE title_norm = ?");
+  for (const key of new Set(titleNorms)) {
+    const r = find.get(key, key) as { adult: number | null; safe: number | null; checked: number | null; elsewhere: number };
+    if (r.checked === null) continue; // Steam 게임이 아님
+    if (r.adult) set.run(1, key);
+    else if (r.safe) set.run(0, key);
+    else if (r.elsewhere) db.prepare("UPDATE game_names SET adult = NULL WHERE title_norm = ? AND adult = 2").run(key);
+    else if (r.checked > 0) set.run(2, key);
+  }
 }
 
 async function saveSteamApps(ids: string[]) {
@@ -70,16 +90,17 @@ async function saveSteamApps(ids: string[]) {
       const titleEn = en.get(id)?.name || null;
       const titleKo = ko.get(id)?.name || null;
       const image = headerImage(ko.get(id)) ?? headerImage(en.get(id));
+      const found = [ko.get(id), en.get(id)].filter((i) => i !== undefined);
+      const adult = found.length ? Number(found.some((i) => isAdult(i.content_descriptorids))) : null;
       db.prepare(
-        `INSERT INTO steam_apps(appid, title_en, title_ko, image_url, checked_at) VALUES(?, ?, ?, ?, ?)
+        `INSERT INTO steam_apps(appid, title_en, title_ko, image_url, adult, checked_at) VALUES(?, ?, ?, ?, ?, ?)
          ON CONFLICT(appid) DO UPDATE SET title_en = COALESCE(excluded.title_en, title_en), title_ko = COALESCE(excluded.title_ko, title_ko),
-           image_url = COALESCE(excluded.image_url, image_url), checked_at = excluded.checked_at`,
-      ).run(id, titleEn, titleKo, image, Date.now());
+           image_url = COALESCE(excluded.image_url, image_url), adult = COALESCE(excluded.adult, adult), checked_at = excluded.checked_at`,
+      ).run(id, titleEn, titleKo, image, adult, Date.now());
       // 상점에서 내려간 게임은 이름이 오지 않는다. 그러면 라이브러리에서 받은 이름을 그대로 쓴다
       if (titleEn) {
         const { key, title } = learnName({ title: titleEn, titleEn, titleKo, koRank: KO_OFFICIAL, image });
         if (key) {
-          const adult = Number([ko.get(id), en.get(id)].some((i) => i?.content_descriptorids?.some((d) => ADULT_DESCRIPTORS.includes(d))));
           db.prepare("UPDATE game_names SET adult = ? WHERE title_norm = ?").run(adult, key);
           // 묶는 키가 바뀌어도 직접 숨긴 것은 그대로 따라간다
           db.prepare(
@@ -94,6 +115,8 @@ async function saveSteamApps(ids: string[]) {
         }
       }
       if (image) db.prepare("UPDATE games SET image_url = ? WHERE platform = 'steam' AND manual = 0 AND external_id = ?").run(image, id);
+      const keys = db.prepare("SELECT DISTINCT title_norm FROM games WHERE platform = 'steam' AND manual = 0 AND external_id = ?").all(id) as { title_norm: string }[];
+      markAdult(keys.map((k) => k.title_norm));
     }
   });
 }

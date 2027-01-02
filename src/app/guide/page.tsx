@@ -48,8 +48,9 @@ export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
     { icon: "💬", title: "의견 보내기", href: "/feedback", text: "불편한 점이나 바라는 점을 개발자에게 알려주세요." },
   ];
   const questions = [
-    { q: "내 게임은 누가 볼 수 있나요?", a: "같은 그룹 사람만 볼 수 있어요. 설정에서 라이브러리 공개를 끄면 게임 목록과 플레이 기록은 나만 보고, 검색과 랭킹에서도 빠져요. 프로필은 같은 그룹 사람에게 계속 보여요." },
-    { q: "보여주기 싫은 게임을 숨길 수 있나요?", a: "네. 내 서재에서 게임 그림의 눈 모양을 누르면 나만 볼 수 있어요. 성인 게임은 처음부터 숨겨져 있고, 설정에서 보여주도록 바꿀 수 있어요. 숨긴 게임은 그룹 사람들의 화면과 검색, 랭킹에서 빠져요." },
+    { q: "누가 운영하는 사이트인가요? 주소가 낯설어요.", a: "회사가 아니라 개인이 만들어 자기 NAS(개인 서버)에서 운영해요. 이미 다른 플랫폼에 있는 게임을 또 사고 이마를 친 뒤로 만들었어요. 그래서 주소도 개인 서버용 무료 주소를 써요. 게임 계정의 비밀번호는 묻지 않고, 걱정되는 플랫폼은 연결하지 않아도 돼요." },
+    { q: "내 게임은 누가 볼 수 있나요?", a: "같은 그룹 사람만 볼 수 있어요. 홈의 전체 순위에 참여하면 다른 그룹 사람도 내 표시 이름과 순위 기록은 볼 수 있어요. 설정에서 라이브러리 공개를 끄면 게임 목록과 플레이 기록은 나만 보고, 검색과 랭킹에서도 빠져요. 프로필은 같은 그룹 사람에게 계속 보여요." },
+    { q: "보여주기 싫은 게임을 숨길 수 있나요?", a: "네. 내 서재에서 게임 그림의 눈 모양을 누르면 나만 볼 수 있어요. 성인 게임과, Steam에서 지워져 성인 게임인지 알 수 없는 게임은 처음부터 숨겨져 있고, 설정에서 보여주도록 바꿀 수 있어요. 숨긴 게임은 그룹 사람들의 화면과 검색, 랭킹에서 빠져요." },
     { q: "새로 산 게임이 안 보여요.", a: "설정에서 그 플랫폼을 동기화하면 나와요. 오류가 떠 있으면 안내대로 다시 연결해 주세요. PlayStation은 약 두 달마다 다시 연결해야 해요." },
     { q: "Steam 게임이 하나도 안 나와요.", a: "Steam 프로필의 공개 설정에서 ‘내 프로필’과 ‘게임 세부 정보’를 모두 공개로 바꾼 뒤 다시 동기화해 주세요." },
     { q: "Xbox나 PlayStation에서 일부 게임이 빠졌어요.", a: "이 플랫폼들은 주로 플레이한 기록이 있는 게임을 알려줘요. 사 두고 한 번도 켜지 않은 게임은 나오지 않을 수 있어요." },
@@ -149,13 +150,14 @@ export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
           <p className="text-sm break-keep text-zinc-400">
             같겜 봇이 Discord의 “○○ 하는 중”을 보고 게임을 켜 둔 시간을 재요. 원하는 사람만 연결하면 되고, 연결하지 않아도 다른 기능은 그대로 쓸 수 있어요.
           </p>
+          <p className="text-sm font-semibold break-keep">아래 1단계와 2단계를 모두 해야 기록돼요.</p>
           <div className={`${box} space-y-2 text-sm`}>
-            <h3 className="font-semibold">1. 봇과 같은 서버에 있기</h3>
-            <p className="break-keep text-zinc-400">Discord는 같은 서버에 있는 사람의 활동만 봇에게 보여줘요. 둘 중 편한 방법을 고르세요.</p>
-            <ul className="list-disc space-y-1 pl-5 break-keep text-zinc-400">
-              <li>같겜 봇이 이미 있는 서버에 들어가기</li>
+            <h3 className="font-semibold">1단계. 봇과 같은 서버에 있기</h3>
+            <p className="break-keep text-zinc-400">봇이 있는 서버에 이미 들어가 있으면 2단계로 넘어가세요. 아니면 아래 A와 B 중 하나만 하면 돼요.</p>
+            <ul className="space-y-1 break-keep text-zinc-400">
+              <li><b className="text-zinc-200">A.</b> 같겜 봇이 이미 있는 서버에 들어가기</li>
               <li>
-                내가 관리하는 서버에 봇 넣기. 다른 사람과 같은 서버에 있고 싶지 않으면, 혼자 쓰는 서버를 새로 만들어 넣어도 돼요.{" "}
+                <b className="text-zinc-200">B.</b> 내가 관리하는 서버에 봇 넣기. 모르는 사람이 있는 서버에 들어가기 싫으면, 혼자 쓰는 서버를 만들어 봇만 넣어도 돼요.{" "}
                 {inviteUrl && (
                   <a href={inviteUrl} target="_blank" rel="noreferrer" className="text-sky-400 underline">
                     내 서버에 봇 넣기
@@ -163,9 +165,15 @@ export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
                 )}
               </li>
             </ul>
+            <div className="rounded-lg bg-zinc-900 p-3 break-keep">
+              <p className="font-medium">왜 서버에 봇이 있어야 하나요?</p>
+              <p className="mt-1 text-zinc-400">
+                Discord는 봇과 같은 서버에 있는 사람의 “○○ 하는 중”만 봇에게 보여줘요. 같은 서버에 없으면 계정을 연결해도 봇이 내 게임을 볼 수 없어 시간을 잴 수 없어요. 게임을 그 서버에서 할 필요는 없고, 나와 봇이 함께 들어가 있기만 하면 돼요.
+              </p>
+            </div>
           </div>
           <div className={`${box} space-y-2 text-sm`}>
-            <h3 className="font-semibold">2. 내 계정 연결하기</h3>
+            <h3 className="font-semibold">2단계. 내 계정 연결하기</h3>
             <ol className="list-decimal space-y-1 pl-5 break-keep text-zinc-400">
               <li>
                 같겜{" "}
@@ -190,7 +198,7 @@ export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">👑 그룹 랭킹 칭호</h2>
-        <p className="text-sm text-zinc-400">그룹마다 1위에게 칭호를 주고, 프로필 사진에 칭호마다 다른 왕관을 씌워요.</p>
+        <p className="text-sm text-zinc-400">그룹마다 1위에게 칭호를 주고, 프로필 사진에 칭호마다 다른 왕관을 씌워요. 홈에서는 모든 그룹을 합친 전체 순위에도 참여할 수 있어요.</p>
         <dl className={`${box} space-y-2 text-sm`}>
           {TITLE_KEYS.filter((k) => k !== "power" || discord).map((k) => (
             <div key={k} className="flex items-center gap-3">
