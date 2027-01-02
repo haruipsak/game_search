@@ -23,6 +23,11 @@ export function formatPlaytime(min: number | null | undefined): string | null {
   return `${Math.round(min / 6) / 10}시간`;
 }
 
+/** 순위처럼 큰 시간용: 10시간부터는 소수점 없이 */
+export function formatHours(min: number): string {
+  return min < 600 ? (formatPlaytime(min) ?? "0분") : `${Math.round(min / 60).toLocaleString("ko-KR")}시간`;
+}
+
 export function formatDate(ts: number | null | undefined): string {
   if (!ts) return "-";
   return new Date(ts).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" });

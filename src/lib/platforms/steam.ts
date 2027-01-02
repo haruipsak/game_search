@@ -52,6 +52,8 @@ export async function sync(steamId: string): Promise<SyncResult> {
   const games: FetchedGame[] = r.response.games.map((g) => ({
     externalId: String(g.appid),
     title: g.name,
+    titleEn: g.name,
+    // 예전 게임용 주소. 요즘 게임은 주소가 달라서 gameLookup.ts 가 정확한 주소로 바꾼다
     imageUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.appid}/header.jpg`,
     playtimeMinutes: g.playtime_forever,
     lastPlayedAt: g.rtime_last_played ? g.rtime_last_played * 1000 : null,

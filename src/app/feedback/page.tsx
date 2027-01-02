@@ -1,5 +1,6 @@
 import { pageUser } from "@/lib/page";
 import { getMyFeedback } from "@/lib/feedback";
+import { discordReady } from "@/lib/discord";
 import { FEEDBACK_KINDS } from "@/lib/feedbackKinds";
 import FeedbackForm from "./FeedbackForm";
 
@@ -14,6 +15,9 @@ export default async function FeedbackPage() {
         <p className="text-sm text-zinc-400">
           개선할 점이나 오류를 개발자에게 알려주세요. 이름과 아이디가 함께 전달되고, 그룹 친구들에게는 보이지 않아요. 비밀번호나 토큰은 적지 마세요.
         </p>
+        {discordReady() && (
+          <p className="text-sm text-zinc-400">보낸 내용은 개발자의 Discord 채널로도 전달돼요. 탈퇴해도 Discord에 전달된 내용은 남을 수 있어요.</p>
+        )}
       </div>
       <FeedbackForm />
       {mine.length > 0 && (

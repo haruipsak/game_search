@@ -3,7 +3,9 @@ import { pageUser } from "@/lib/page";
 import { getGroupLibrary, searchOwners } from "@/lib/queries";
 import { formatPlaytime, PlatformBadge } from "@/components/platforms";
 import Avatar from "@/components/Avatar";
+import GameImage from "@/components/GameImage";
 import GroupLibraryView from "./GroupLibraryView";
+import SearchForm from "./SearchForm";
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const user = await pageUser();
@@ -14,18 +16,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">누가 갖고 있지?</h1>
-      <p className="text-sm text-zinc-400">게임 이름으로 검색하면 같은 그룹 친구들 중 누가 어떤 플랫폼에서 갖고 있는지 보여줘요.</p>
-      <form className="flex gap-2">
-        <input
-          key={q}
-          name="q"
-          defaultValue={q}
-          autoFocus
-          placeholder="예: 엘든 링, Stardew"
-          className="w-full max-w-md rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2"
-        />
-        <button className="shrink-0 rounded-lg bg-white px-4 font-medium text-black">검색</button>
-      </form>
+      <p className="text-sm text-zinc-400">게임 이름(한국어, 영어)으로 검색하면 같은 그룹 친구들 중 누가 어떤 플랫폼에서 갖고 있는지 보여줘요.</p>
+      <SearchForm key={q} q={q} />
 
       {q && (
         <Link href="/search" className="inline-block text-sm text-zinc-400 hover:text-white">
@@ -67,10 +59,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           return (
             <li key={h.title_norm} className="flex gap-3 rounded-lg border border-zinc-800 p-3">
               <div className="h-16 w-28 shrink-0 overflow-hidden rounded bg-zinc-800">
-                {h.image_url && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={h.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
-                )}
+                <GameImage src={h.image_url} title={h.title} small />
               </div>
               <div className="min-w-0 space-y-1">
                 <p className="font-medium">

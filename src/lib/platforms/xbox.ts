@@ -8,8 +8,8 @@ import { fetchJson, PlatformError, type FetchedGame, type LinkResult, type SyncR
 // 예전 주소(https://xbl.io/api/v2)는 더 이상 JSON 을 제대로 돌려주지 않는다
 const API = "https://api.xbl.io/v2";
 
-function headers(apiKey: string) {
-  return { "X-Authorization": apiKey, Accept: "application/json", "Accept-Language": "ko-KR" };
+function headers(apiKey: string, language = "ko-KR") {
+  return { "X-Authorization": apiKey, Accept: "application/json", "Accept-Language": language };
 }
 
 type Creds = { apiKey: string };
@@ -49,16 +49,23 @@ type Title = {
 
 export async function sync(creds: Creds | null): Promise<SyncResult> {
   if (!creds?.apiKey) throw new PlatformError("Xbox 계정을 다시 연결해주세요.");
-  const r = await fetchJson<{ titles?: Title[]; content?: { titles?: Title[] } }>(
-    `${API}/player/titleHistory`,
-    { headers: headers(creds.apiKey) },
-    "OpenXBL",
-  );
-  const games: FetchedGame[] = (r.titles ?? r.content?.titles ?? [])
+  const history = async (language: string) => {
+    const r = await fetchJson<{ titles?: Title[]; content?: { titles?: Title[] } }>(
+      `${API}/player/titleHistory`,
+      { headers: headers(creds.apiKey, language) },
+      "OpenXBL",
+    );
+    return r.titles ?? r.content?.titles ?? [];
+  };
+  const titles = await history("ko-KR");
+  // 영어 이름을 못 받아도 동기화는 계속한다
+  const english = new Map((await history("en-US").catch(() => [])).map((t) => [t.titleId, t.name]));
+  const games: FetchedGame[] = titles
     .filter((t) => t.type === "Game")
     .map((t) => ({
       externalId: t.titleId,
       title: t.name,
+      titleEn: english.get(t.titleId),
       imageUrl: t.displayImage ?? null,
       lastPlayedAt: t.titleHistory?.lastTimePlayed ? Date.parse(t.titleHistory.lastTimePlayed) : null,
       isGamepass: !!t.gamePass?.isGamePass,

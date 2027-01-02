@@ -129,6 +129,66 @@ CREATE TABLE IF NOT EXISTS feedback (
   done INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS feedback_user ON feedback(user_id, created_at);
+
+-- Discord 계정 연결. discord_id 가 NULL 이면 연결 코드만 받은 상태 (코드는 해시만 저장)
+CREATE TABLE IF NOT EXISTS discord_links (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  discord_id TEXT UNIQUE,
+  discord_name TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  enabled_at INTEGER,
+  code_hash TEXT,
+  code_expires_at INTEGER
+);
+
+-- Discord 활동으로 잰 게임별 접속 시간 (끝난 접속만). hidden = 본인이 기록에서 뺀 것
+CREATE TABLE IF NOT EXISTS discord_playtime (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title_norm TEXT NOT NULL,
+  title TEXT NOT NULL,
+  longest_ms INTEGER NOT NULL,
+  total_ms INTEGER NOT NULL,
+  last_played_at INTEGER NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, title_norm)
+);
+
+-- 진행 중인 접속. 끝나면 discord_playtime 에 더하고 지우므로 시작·종료 시각은 남지 않는다
+CREATE TABLE IF NOT EXISTS discord_sessions (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title_norm TEXT NOT NULL,
+  title TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, title_norm)
+);
+
+-- 게임 이름 사전 (gameNames.ts). title_norm 은 영어 이름으로 만든 키, search 는 검색용 이름들을 줄바꿈으로 이은 것
+CREATE TABLE IF NOT EXISTS game_names (
+  title_norm TEXT PRIMARY KEY,
+  title_en TEXT,
+  title_ko TEXT,
+  ko_rank INTEGER,
+  image_url TEXT,
+  search TEXT NOT NULL,
+  image_checked_at INTEGER
+);
+
+-- 한국어 이름 → 영어 이름 키
+CREATE TABLE IF NOT EXISTS game_aliases (
+  alias_norm TEXT PRIMARY KEY,
+  title_norm TEXT NOT NULL
+);
+
+-- Steam 상점에서 받은 이름과 그림
+CREATE TABLE IF NOT EXISTS steam_apps (
+  appid TEXT PRIMARY KEY,
+  title_en TEXT,
+  title_ko TEXT,
+  image_url TEXT,
+  checked_at INTEGER NOT NULL,
+  wiki_checked_at INTEGER
+);
 `;
 
 /** 기존 DB 에 나중에 추가된 컬럼 (테이블 → 컬럼 → 타입) */
@@ -144,6 +204,11 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
   games: {
     // PS Plus 구독으로 받은 게임인지 (PlayStation 만). NULL = 모름 (이 컬럼이 생긴 뒤 아직 동기화하지 않음)
     is_psplus: "INTEGER",
+    source_title: "TEXT", // title_norm 을 만든 이름 (영어 이름을 알면 영어). title 은 화면에 보여줄 이름
+  },
+  accounts: {
+    // 영어 이름을 받기 위한 자동 동기화를 시도한 횟수 (autoSync.ts)
+    auto_sync_tries: "INTEGER NOT NULL DEFAULT 0",
   },
   share_groups: {
     discord_invite: "TEXT", // 그룹의 Discord 서버 초대 링크 (https://discord.gg/xxxx)
@@ -295,8 +360,11 @@ export function normalizeTitle(title: string): string {
     .replace(/[™®©℠]/g, "") // NFKC 이전에 제거 (™ → "TM" 변환 방지)
     .normalize("NFKC")
     .toLowerCase()
+    .replace(/\b(ps4|ps5)\s*&\s*(ps4|ps5)\b/g, " ")
+    .replace(/(?<=[\p{L}\p{N}])\s*&\s*(?=[\p{L}\p{N}])/gu, " and ")
     // 플랫폼 표기 제거: "for Windows 10", "Windows용", "+ Launcher", "(PS4 & PS5)", "Standard Edition" 등
     .replace(/(windows|pc)\s*용/g, " ")
+    .replace(/\(game preview\)|\(게임 프리뷰\)|(스탠다드|스탠더드|표준)\s*에디션|\b(windows(\s*10)?|pc)\s+edition\b|\bwindows\s*10\b/g, " ")
     .replace(/\bfor\s+(windows(\s*10)?|pc)\b|\+\s*launcher\b|\bstandard\s+edition\b/g, " ")
     .replace(/\b(pc|ps4|ps5|windows|xbox series x\|s|xbox series x|xbox one)\b/g, " ")
     .replace(/[^\p{L}\p{N}]+/gu, "")

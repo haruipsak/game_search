@@ -5,8 +5,10 @@ import { mailReady } from "@/lib/mail";
 import { getAccounts } from "@/lib/queries";
 import { getDb, plain } from "@/lib/db";
 import { countNewFeedback } from "@/lib/feedback";
+import { discordBotReady, getDiscordLink } from "@/lib/discordPlay";
 import { AUTH_CODE_URL } from "@/lib/platforms/epic";
 import AccountsView from "./AccountsView";
+import DiscordLinkForm from "./DiscordLinkForm";
 import EmailForm from "./EmailForm";
 import SettingsForm from "./SettingsForm";
 import WithdrawButton from "./WithdrawButton";
@@ -19,6 +21,7 @@ export default async function AccountsPage() {
     .prepare("SELECT id, platform, title FROM games WHERE user_id = ? AND manual = 1 ORDER BY title COLLATE NOCASE")
     .all(user.id).map(plain) as { id: number; platform: string; title: string }[];
   const newFeedback = user.is_admin ? countNewFeedback() : 0;
+  const discordLink = getDiscordLink(user.id);
 
   return (
     <div className="space-y-8">
@@ -29,6 +32,7 @@ export default async function AccountsPage() {
         </p>
       </div>
       <AccountsView accounts={accounts} manualGames={manualGames} epicAuthUrl={AUTH_CODE_URL} />
+      {(discordBotReady() || discordLink) && <DiscordLinkForm link={discordLink} />}
       <SettingsForm isPublic={!!user.is_public} />
       {mailReady() && <EmailForm email={getEmail(user.id)} />}
       <Link

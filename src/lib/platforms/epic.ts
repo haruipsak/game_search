@@ -108,11 +108,14 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
   const results = await mapLimit([...byNs.entries()], 8, async ([ns, recs]) => {
     const ids = recs.map((r) => `id=${r.catalogItemId}`).join("&");
     try {
-      const items = await fetchJson<Record<string, CatalogItem>>(
-        `${CATALOG}/${ns}/bulk/items?${ids}&includeDLCDetails=true&includeMainGameDetails=true&country=KR&locale=ko`,
-        { headers: auth },
-        "Epic 카탈로그",
-      );
+      const catalog = (locale: string) =>
+        fetchJson<Record<string, CatalogItem>>(
+          `${CATALOG}/${ns}/bulk/items?${ids}&includeDLCDetails=true&includeMainGameDetails=true&country=KR&locale=${locale}`,
+          { headers: auth },
+          "Epic 카탈로그",
+        );
+      // 영어 이름을 못 받아도 동기화는 계속한다
+      const [items, english] = await Promise.all([catalog("ko"), catalog("en").catch((): Record<string, CatalogItem> => ({}))]);
       const games: FetchedGame[] = [];
       for (const rec of recs) {
         const it = items[rec.catalogItemId];
@@ -128,6 +131,7 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
         games.push({
           externalId: rec.appName || rec.catalogItemId,
           title: it.title,
+          titleEn: english[rec.catalogItemId]?.title,
           imageUrl: img?.url ?? null,
           playtimeMinutes: playtime.get(rec.appName) ?? null,
         });

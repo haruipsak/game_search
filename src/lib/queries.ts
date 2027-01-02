@@ -2,6 +2,7 @@ import "server-only";
 import { getDb, getMeta, plain } from "./db";
 import { refreshGamePassCatalog } from "./platforms/gamepass";
 import { sharesGroup, visibleUserSql } from "./groups";
+import { searchScore, squash } from "./searchText";
 
 export type GameRow = {
   id: number;
@@ -14,15 +15,22 @@ export type GameRow = {
   is_gamepass: number;
   manual: number;
   in_gamepass: number;
+  /** 영어 이름 (모르면 null) */
+  title_en: string | null;
+  /** 검색용 이름들 (searchText.ts) */
+  names: string;
 };
+
+/** 게임 이름 사전에서 가져오는 값. games g 에 LEFT JOIN game_names n 을 붙여 쓴다 */
+const NAMES = "COALESCE(n.search, g.title_norm) AS names";
 
 export function getLibrary(userId: number): GameRow[] {
   return getDb()
     .prepare(
-      `SELECT g.id, g.platform, g.title, g.title_norm, g.image_url, g.playtime_minutes, g.last_played_at,
+      `SELECT g.id, g.platform, g.title, g.title_norm, COALESCE(n.image_url, g.image_url) AS image_url, n.title_en, ${NAMES}, g.playtime_minutes, g.last_played_at,
               g.is_gamepass, g.manual,
               EXISTS(SELECT 1 FROM gamepass_catalog c WHERE c.title_norm = g.title_norm) AS in_gamepass
-       FROM games g WHERE g.user_id = ? ORDER BY g.title COLLATE NOCASE`,
+       FROM games g LEFT JOIN game_names n ON n.title_norm = g.title_norm WHERE g.user_id = ? ORDER BY g.title COLLATE NOCASE`,
     )
     .all(userId).map(plain) as GameRow[];
 }
@@ -109,18 +117,19 @@ export type OwnerHit = {
 
 /** 나와 같은 그룹의 공개된 멤버 라이브러리에서 제목 검색 → 누가 어떤 플랫폼에 갖고 있는지 */
 export function searchOwners(query: string, viewerId: number): OwnerHit[] {
-  const q = query.trim();
-  if (!q) return [];
+  const needle = squash(query);
+  if (!needle) return [];
   const rows = getDb()
     .prepare(
-      `SELECT g.title_norm, g.title, g.image_url, g.platform, g.playtime_minutes, u.id AS user_id, u.display_name, u.avatar_updated_at
-       FROM games g JOIN users u ON u.id = g.user_id
-       WHERE ${visibleUserSql("u")} AND g.title LIKE ? ESCAPE '\\'
+      `SELECT g.title_norm, g.title, COALESCE(n.image_url, g.image_url) AS image_url, ${NAMES}, g.platform, g.playtime_minutes, u.id AS user_id, u.display_name, u.avatar_updated_at
+       FROM games g JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.title_norm = g.title_norm
+       WHERE ${visibleUserSql("u")} AND instr(COALESCE(n.search, g.title_norm), ?) > 0
        ORDER BY g.title COLLATE NOCASE LIMIT 2000`,
     )
-    .all(viewerId, viewerId, `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`).map(plain) as {
+    .all(viewerId, viewerId, needle).map(plain) as {
     title_norm: string;
     title: string;
+    names: string;
     image_url: string | null;
     platform: string;
     playtime_minutes: number | null;
@@ -133,11 +142,13 @@ export function searchOwners(query: string, viewerId: number): OwnerHit[] {
     (getDb().prepare("SELECT title_norm FROM gamepass_catalog").all().map(plain) as { title_norm: string }[]).map((r) => r.title_norm),
   );
   const map = new Map<string, OwnerHit>();
+  const score = new Map<string, number>();
   for (const r of rows) {
     let hit = map.get(r.title_norm);
     if (!hit) {
       hit = { title_norm: r.title_norm, title: r.title, image_url: r.image_url, owners: [], in_gamepass: gp.has(r.title_norm) };
       map.set(r.title_norm, hit);
+      score.set(r.title_norm, searchScore(r.names, needle));
     }
     if (!hit.image_url && r.image_url) hit.image_url = r.image_url;
     hit.owners.push({
@@ -150,7 +161,30 @@ export function searchOwners(query: string, viewerId: number): OwnerHit[] {
   }
   // 같은 사람이 여러 계정에 갖고 있어도 한 명으로 센다
   const people = (h: OwnerHit) => new Set(h.owners.map((o) => o.userId)).size;
-  return [...map.values()].sort((a, b) => people(b) - people(a) || a.title.localeCompare(b.title));
+  // 이름이 똑같은 게임을 맨 위에 (추천에서 고른 게임이 먼저 나오게)
+  const exact = (h: OwnerHit) => Number(score.get(h.title_norm) === 3);
+  return [...map.values()].sort((a, b) => exact(b) - exact(a) || people(b) - people(a) || a.title.localeCompare(b.title));
+}
+
+export type GameSuggestion = { key: string; title: string; sub: string | null; image: string | null };
+
+/** 검색어 자동완성. 볼 수 있는 범위는 searchOwners 와 같다 */
+export function suggestGames(query: string, viewerId: number, limit = 8): GameSuggestion[] {
+  const needle = squash(query);
+  if (!needle) return [];
+  const rows = getDb()
+    .prepare(
+      `SELECT g.title_norm AS key, MIN(g.title) AS title, n.title_en, COALESCE(n.image_url, MAX(g.image_url)) AS image, ${NAMES},
+              COUNT(DISTINCT g.user_id) AS owners
+       FROM games g JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.title_norm = g.title_norm
+       WHERE ${visibleUserSql("u")} AND instr(COALESCE(n.search, g.title_norm), ?) > 0 GROUP BY g.title_norm`,
+    )
+    .all(viewerId, viewerId, needle) as { key: string; title: string; title_en: string | null; image: string | null; names: string; owners: number }[];
+  return rows
+    .map((r) => ({ r, score: searchScore(r.names, needle) }))
+    .sort((a, b) => b.score - a.score || b.r.owners - a.r.owners || a.r.title.localeCompare(b.r.title, "ko"))
+    .slice(0, limit)
+    .map(({ r }) => ({ key: r.key, title: r.title, sub: r.title_en !== r.title ? r.title_en : null, image: r.image }));
 }
 
 export type GroupLibrary = {
@@ -194,10 +228,10 @@ export function getGroupLibrary(viewerId: number): GroupLibrary {
   // 같은 사람이 여러 계정·플랫폼에 가진 같은 게임은 한 줄로
   const rows = db
     .prepare(
-      `SELECT g.title_norm, MIN(g.title) AS title, MAX(g.image_url) AS image_url, g.user_id,
+      `SELECT g.title_norm, MIN(g.title) AS title, COALESCE(n.image_url, MAX(g.image_url)) AS image_url, g.user_id,
               GROUP_CONCAT(DISTINCT g.platform) AS platforms, COALESCE(SUM(g.playtime_minutes), 0) AS playtime,
               (MAX(g.is_gamepass) OR EXISTS(SELECT 1 FROM gamepass_catalog c WHERE c.title_norm = g.title_norm)) AS in_gamepass
-       FROM games g JOIN users u ON u.id = g.user_id
+       FROM games g JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.title_norm = g.title_norm
        WHERE ${visibleUserSql("u")}
        GROUP BY g.title_norm, g.user_id
        ORDER BY u.id = ? DESC, u.display_name COLLATE NOCASE`,
@@ -232,6 +266,8 @@ export type GamePassRow = {
   image_url: string | null;
   on_pc: number;
   on_console: number;
+  title_en: string | null;
+  names: string;
 };
 
 export async function getGamePass(): Promise<{ items: GamePassRow[]; updatedAt: number | null; error: string | null }> {
@@ -242,7 +278,8 @@ export async function getGamePass(): Promise<{ items: GamePassRow[]; updatedAt: 
     error = (e as Error).message;
   }
   const items = getDb()
-    .prepare("SELECT product_id, title, title_norm, image_url, on_pc, on_console FROM gamepass_catalog ORDER BY title")
+    .prepare(`SELECT g.product_id, g.title, g.title_norm, g.image_url, g.on_pc, g.on_console, n.title_en, ${NAMES}
+       FROM gamepass_catalog g LEFT JOIN game_names n ON n.title_norm = g.title_norm ORDER BY g.title`)
     .all().map(plain) as GamePassRow[];
   const ts = getMeta("gamepass_updated_at");
   return { items, updatedAt: ts ? Number(ts) : null, error };

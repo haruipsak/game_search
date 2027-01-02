@@ -3,12 +3,13 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Avatar from "@/components/Avatar";
+import GameSearchInput, { suggestFrom } from "@/components/GameSearchInput";
 import { TAG_FIELDS, type Tags } from "@/components/GamerTags";
 import { emojiAvatar, resizeAvatar } from "./avatarImage";
 import EmojiPicker from "./EmojiPicker";
 import { MAX_GIF_BYTES } from "@/lib/gif";
 
-type Game = { title_norm: string; title: string };
+type Game = { title_norm: string; title: string; title_en: string | null; image: string | null; names: string };
 type Fav = { title_norm: string; title: string };
 
 const MAX_FAVORITES = 6;
@@ -43,12 +44,12 @@ export default function ProfileForm({
   const [favs, setFavs] = useState<Fav[]>(favorites);
   const [q, setQ] = useState("");
 
-  const matches = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return [];
+  const searchable = useMemo(() => {
     const chosen = new Set(favs.map((f) => f.title_norm));
-    return games.filter((g) => !chosen.has(g.title_norm) && g.title.toLowerCase().includes(needle)).slice(0, 12);
-  }, [q, games, favs]);
+    return games
+      .filter((g) => !chosen.has(g.title_norm))
+      .map((g) => ({ key: g.title_norm, title: g.title, sub: g.title_en !== g.title ? g.title_en : null, image: g.image, names: g.names }));
+  }, [games, favs]);
 
   async function uploadAvatar(makeImage: () => Promise<Blob>, failText: string) {
     setBusy(true);
@@ -198,27 +199,17 @@ export default function ProfileForm({
             <p className="text-sm text-zinc-500">계정을 연결하면 내 서재의 게임 중에서 고를 수 있어요.</p>
           ) : (
             favs.length < MAX_FAVORITES && (
-              <div className="space-y-1">
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="내 서재에서 게임 검색" className={input} />
-                {matches.length > 0 && (
-                  <ul className="max-h-56 overflow-y-auto rounded-lg border border-zinc-800">
-                    {matches.map((g) => (
-                      <li key={g.title_norm}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFavs((list) => [...list, g].slice(0, MAX_FAVORITES));
-                            setQ("");
-                          }}
-                          className="w-full px-3 py-1.5 text-left text-sm hover:bg-zinc-800"
-                        >
-                          {g.title}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              <GameSearchInput
+                value={q}
+                onChange={setQ}
+                suggest={(v) => suggestFrom(searchable, v)}
+                onPick={(s) => {
+                  setFavs((list) => [...list, { title_norm: s.key, title: s.title }].slice(0, MAX_FAVORITES));
+                  setQ("");
+                }}
+                placeholder="내 서재에서 게임 검색"
+                className="text-sm"
+              />
             )
           )}
         </div>

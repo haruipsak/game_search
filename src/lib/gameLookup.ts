@@ -1,0 +1,187 @@
+import "server-only";
+import { getDb, normalizeTitle, tx } from "./db";
+import { KO_OFFICIAL, KO_WIKI, learnName } from "./gameNames";
+import { chunk, fetchJson } from "./platforms/common";
+import { refreshGamePassCatalog } from "./platforms/gamepass";
+
+/**
+ * 공개된 곳(Steam 상점, 위키데이터)에서 게임의 한국어 이름과 그림을 찾아 사전을 채운다.
+ * 보내는 것은 Steam 게임 번호와 게임 이름뿐이고, 누가 가진 게임인지는 보내지 않는다.
+ */
+const STORE_ITEMS = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/";
+const STORE_SEARCH = "https://store.steampowered.com/api/storesearch/";
+const STORE_IMAGES = "https://shared.akamai.steamstatic.com/store_item_assets/";
+const WIKIDATA = "https://query.wikidata.org/sparql";
+const RECHECK_MS = 30 * 86400_000;
+/** 그림이 없는 게임을 한 번에 찾아보는 수와 간격 (Steam 상점의 요청 제한 때문에 천천히) */
+const IMAGE_BATCH = 100;
+const IMAGE_GAP_MS = 1500;
+
+type StoreItem = { id: number; success: number; name?: string; assets?: { asset_url_format?: string; header?: string } };
+
+async function storeItems(ids: string[], language: string): Promise<Map<string, StoreItem>> {
+  const input = {
+    ids: ids.map((id) => ({ appid: Number(id) })),
+    context: { language, country_code: "KR" },
+    data_request: { include_assets: true },
+  };
+  const r = await fetchJson<{ response: { store_items?: StoreItem[] } }>(
+    `${STORE_ITEMS}?input_json=${encodeURIComponent(JSON.stringify(input))}`,
+    {},
+    "Steam 상점",
+  );
+  return new Map((r.response.store_items ?? []).filter((i) => i.success === 1).map((i) => [String(i.id), i]));
+}
+
+function headerImage(i: StoreItem | undefined): string | null {
+  const a = i?.assets;
+  return a?.asset_url_format && a.header ? STORE_IMAGES + a.asset_url_format.replace("${FILENAME}", a.header) : null;
+}
+
+/** 아직 모르거나 오래된 Steam 게임의 영어·한국어 이름과 그림 */
+async function updateSteamApps() {
+  const db = getDb();
+  const ids = (
+    db
+      .prepare(
+        `SELECT DISTINCT g.external_id AS id FROM games g LEFT JOIN steam_apps s ON s.appid = g.external_id
+         WHERE g.platform = 'steam' AND g.manual = 0 AND COALESCE(s.checked_at, 0) < ?`,
+      )
+      .all(Date.now() - RECHECK_MS) as { id: string }[]
+  ).map((r) => r.id);
+  for (const part of chunk(ids, 100)) await saveSteamApps(part);
+}
+
+async function saveSteamApps(ids: string[]) {
+  const [ko, en] = await Promise.all([storeItems(ids, "koreana"), storeItems(ids, "english")]);
+  tx(() => {
+    const db = getDb();
+    for (const id of ids) {
+      const titleEn = en.get(id)?.name || null;
+      const titleKo = ko.get(id)?.name || null;
+      const image = headerImage(ko.get(id)) ?? headerImage(en.get(id));
+      db.prepare(
+        `INSERT INTO steam_apps(appid, title_en, title_ko, image_url, checked_at) VALUES(?, ?, ?, ?, ?)
+         ON CONFLICT(appid) DO UPDATE SET title_en = COALESCE(excluded.title_en, title_en), title_ko = COALESCE(excluded.title_ko, title_ko),
+           image_url = COALESCE(excluded.image_url, image_url), checked_at = excluded.checked_at`,
+      ).run(id, titleEn, titleKo, image, Date.now());
+      // 상점에서 내려간 게임은 이름이 오지 않는다. 그러면 라이브러리에서 받은 이름을 그대로 쓴다
+      if (titleEn) {
+        const { key, title } = learnName({ title: titleEn, titleEn, titleKo, koRank: KO_OFFICIAL, image });
+        if (key) {
+          // 가로형이고 주소를 확인한 Steam 그림을 다른 플랫폼 그림보다 우선한다
+          if (image) db.prepare("UPDATE game_names SET image_url = ? WHERE title_norm = ?").run(image, key);
+          db.prepare("UPDATE games SET title_norm = ?, title = ?, source_title = ? WHERE platform = 'steam' AND manual = 0 AND external_id = ?").run(key, title, titleEn, id);
+        }
+      }
+      if (image) db.prepare("UPDATE games SET image_url = ? WHERE platform = 'steam' AND manual = 0 AND external_id = ?").run(image, id);
+    }
+  });
+}
+
+/** Steam 상점에는 한국어 이름이 없는 게임이 많아서, 위키데이터에서 Steam 번호로 찾는다 */
+async function updateWikidata() {
+  const db = getDb();
+  const rows = db.prepare("SELECT appid, title_en FROM steam_apps WHERE title_en IS NOT NULL AND COALESCE(wiki_checked_at, 0) < ?").all(Date.now() - RECHECK_MS) as {
+    appid: string;
+    title_en: string;
+  }[];
+  for (const part of chunk(rows.filter((r) => /^\d+$/.test(r.appid)), 150)) {
+    const query = `SELECT ?id ?ko ?alt WHERE { VALUES ?id { ${part.map((r) => `"${r.appid}"`).join(" ")} } ?i wdt:P1733 ?id.
+      OPTIONAL { ?i rdfs:label ?ko FILTER(lang(?ko) = "ko") } OPTIONAL { ?i skos:altLabel ?alt FILTER(lang(?alt) = "ko") } }`;
+    const r = await fetchJson<{ results: { bindings: { id: { value: string }; ko?: { value: string }; alt?: { value: string } }[] } }>(
+      WIKIDATA,
+      {
+        method: "POST",
+        headers: { Accept: "application/sparql-results+json", "User-Agent": "GameNameLookup/1.0" },
+        body: new URLSearchParams({ query }),
+      },
+      "위키데이터",
+    );
+    const found = new Map<string, { ko: string | null; alts: string[] }>();
+    for (const b of r.results.bindings) {
+      const f = found.get(b.id.value) ?? { ko: null, alts: [] };
+      f.ko ??= b.ko?.value ?? null;
+      if (b.alt) f.alts.push(b.alt.value);
+      found.set(b.id.value, f);
+    }
+    tx(() => {
+      for (const { appid, title_en } of part) {
+        const f = found.get(appid);
+        if (f) learnName({ title: title_en, titleEn: title_en, titleKo: f.ko, koRank: KO_WIKI, alts: f.alts });
+        db.prepare("UPDATE steam_apps SET wiki_checked_at = ? WHERE appid = ?").run(Date.now(), appid);
+      }
+    });
+  }
+}
+
+/** 어느 플랫폼에서도 그림을 못 받은 게임은 Steam 상점에서 이름이 똑같은 게임을 찾아 그림을 가져온다 */
+async function fillImages() {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT n.title_norm, COALESCE(n.title_en, MIN(COALESCE(g.source_title, g.title))) AS title FROM game_names n JOIN games g ON g.title_norm = n.title_norm
+       WHERE n.image_url IS NULL AND COALESCE(n.image_checked_at, 0) < ?
+       GROUP BY n.title_norm HAVING MAX(g.image_url) IS NULL LIMIT ${IMAGE_BATCH}`,
+    )
+    .all(Date.now() - RECHECK_MS) as { title_norm: string; title: string }[];
+  for (const { title_norm, title } of rows) {
+    const language = /[가-힣]/.test(title) ? "koreana" : "english";
+    const r = await fetchJson<{ items?: { type: string; name: string; id: number }[] }>(
+      `${STORE_SEARCH}?term=${encodeURIComponent(title)}&l=${language}&cc=KR`,
+      {},
+      "Steam 상점",
+    );
+    const hit = (r.items ?? []).find((i) => i.type === "app" && normalizeTitle(i.name) === normalizeTitle(title));
+    if (hit) {
+      await saveSteamApps([String(hit.id)]);
+      const app = db.prepare("SELECT image_url FROM steam_apps WHERE appid = ?").get(String(hit.id)) as { image_url: string | null } | undefined;
+      db.prepare("UPDATE game_names SET image_url = COALESCE(image_url, ?) WHERE title_norm = ?").run(app?.image_url ?? null, title_norm);
+    }
+    db.prepare("UPDATE game_names SET image_checked_at = ? WHERE title_norm = ?").run(Date.now(), title_norm);
+    await new Promise((r) => setTimeout(r, IMAGE_GAP_MS));
+  }
+}
+
+let running: Promise<void> | null = null;
+let again = false;
+/** 연속으로 실패한 횟수. 잠깐 안 된 것은 10분 뒤 다시 하고, 계속 안 되면 다음 정기 실행을 기다린다 */
+let failures = 0;
+const RETRY_MS = 10 * 60_000;
+const MAX_RETRIES = 6;
+
+/** 사전 채우기. 한 곳이 실패해도 나머지는 계속하고, 실패한 것은 다음에 다시 한다 */
+export function updateGameNames(): Promise<void> {
+  if (running) {
+    again = true;
+    return running;
+  }
+  let failed = false;
+  running = (async () => {
+    do {
+      again = false;
+      for (const step of [refreshGamePassCatalog, updateSteamApps, updateWikidata, fillImages, updateWikidata]) {
+        try {
+          await step();
+        } catch (e) {
+          failed = true;
+          console.error("게임 이름 찾기 실패:", e instanceof Error ? e.message.slice(0, 200) : e);
+        }
+      }
+    } while (again);
+  })().finally(() => {
+    running = null;
+    failures = failed ? failures + 1 : 0;
+    if (failed && failures <= MAX_RETRIES) setTimeout(updateGameNames, RETRY_MS).unref();
+  });
+  return running;
+}
+
+/** 서버가 켜진 직후와 그 뒤 12시간마다 */
+export function startGameNameUpdates() {
+  const g = globalThis as { __gameNames?: boolean };
+  if (g.__gameNames) return;
+  g.__gameNames = true;
+  setTimeout(updateGameNames, 3000).unref();
+  setInterval(updateGameNames, 12 * 3600_000).unref();
+}

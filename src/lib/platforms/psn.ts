@@ -7,8 +7,8 @@ import {
   getPurchasedGames,
   getUserPlayedGames,
 } from "psn-api";
-import { normalizeTitle } from "../db";
-import { PlatformError, type FetchedGame, type LinkResult, type SyncResult } from "./common";
+import { keyFor } from "../gameNames";
+import { fetchJson, PlatformError, type FetchedGame, type LinkResult, type SyncResult } from "./common";
 
 type Creds = { refreshToken: string; refreshExpiresAt: number };
 type Auth = { accessToken: string };
@@ -59,8 +59,30 @@ type PlayedTitle = {
   lastPlayedDateTime?: string;
   /** "ps_plus" = 구독으로 받음. 그 외는 구매("none(purchased)", "none_purchased"), 디스크 등("other") */
   service?: string;
+  concept?: { name?: string };
 };
 type PurchasedGame = { titleId: string; name: string; image?: { url?: string }; isActive?: boolean; membership?: "NONE" | "PS_PLUS" };
+
+/** 게임 번호별 이름을 원하는 언어로. 라이브러리(psn-api)는 언어를 고를 수 없어서 직접 부른다. 실패하면 빈 목록 */
+async function titleNames(auth: Auth, language: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  try {
+    for (let offset = 0, page = 0; page < 20; page++) {
+      const r = await fetchJson<{ titles?: PlayedTitle[]; nextOffset?: number }>(
+        `https://m.np.playstation.com/api/gamelist/v2/users/me/titles?limit=200&offset=${offset}`,
+        { headers: { Authorization: `Bearer ${auth.accessToken}`, "Accept-Language": language } },
+        "PSN",
+      );
+      for (const t of r.titles ?? []) {
+        const name = t.localizedName || t.concept?.name || t.name;
+        if (name) out.set(t.titleId, name);
+      }
+      if (!r.nextOffset || !r.titles?.length) break;
+      offset = r.nextOffset;
+    }
+  } catch {}
+  return out;
+}
 
 export async function sync(creds: Creds | null): Promise<SyncResult> {
   if (!creds?.refreshToken) throw new PlatformError("PSN 계정을 다시 연결해주세요.");
@@ -73,6 +95,7 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
   if (!tokens?.accessToken) throw new PlatformError("PSN 로그인이 만료되었습니다. npsso로 다시 연결해주세요.");
   const auth: Auth = tokens;
 
+  const [english, korean] = await Promise.all([titleNames(auth, "en-US"), titleNames(auth, "ko-KR")]);
   const byTitle = new Map<string, FetchedGame>();
   /** 같은 게임을 사기도 하고 PS Plus 로도 받았다면(PS4/PS5 판 등) 산 것으로 본다 */
   const mergePsPlus = (a?: boolean, b?: boolean) => (a === undefined ? b : b === undefined ? a : a && b);
@@ -86,10 +109,11 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
       totalItemCount?: number;
     };
     for (const t of r.titles ?? []) {
-      const title = t.localizedName || t.name;
+      const title = korean.get(t.titleId) || t.localizedName || t.name;
+      const titleEn = english.get(t.titleId) || t.name;
       if (!title || seen.has(t.titleId)) continue;
       seen.add(t.titleId);
-      const key = normalizeTitle(title);
+      const key = keyFor(title, titleEn);
       const minutes = parseDuration(t.playDuration);
       const lastPlayedAt = t.lastPlayedDateTime ? Date.parse(t.lastPlayedDateTime) : null;
       const isPsPlus = t.service ? t.service === "ps_plus" : undefined;
@@ -103,6 +127,7 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
       byTitle.set(key, {
         externalId: t.titleId,
         title,
+        titleEn,
         imageUrl: t.localizedImageUrl || t.imageUrl || null,
         playtimeMinutes: minutes,
         lastPlayedAt,
@@ -122,11 +147,13 @@ export async function sync(creds: Creds | null): Promise<SyncResult> {
       const games = r.data.purchasedTitlesRetrieve.games ?? [];
       for (const g of games) {
         if (!g.name || g.isActive === false) continue;
-        const key = normalizeTitle(g.name);
+        const title = korean.get(g.titleId) || g.name;
+        const titleEn = english.get(g.titleId) || g.name;
+        const key = keyFor(title, titleEn);
         const isPsPlus = g.membership ? g.membership === "PS_PLUS" : undefined;
         const known = byTitle.get(key);
         if (known) known.isPsPlus = mergePsPlus(known.isPsPlus, isPsPlus);
-        else byTitle.set(key, { externalId: g.titleId, title: g.name, imageUrl: g.image?.url ?? null, isPsPlus });
+        else byTitle.set(key, { externalId: g.titleId, title, titleEn, imageUrl: g.image?.url ?? null, isPsPlus });
       }
       start += games.length;
       if (games.length < 100) break;

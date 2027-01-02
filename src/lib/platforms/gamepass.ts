@@ -1,5 +1,6 @@
 import "server-only";
-import { getDb, getMeta, normalizeTitle, setMeta, tx } from "../db";
+import { getDb, getMeta, setMeta, tx } from "../db";
+import { learnName } from "../gameNames";
 import { chunk, fetchJson, mapLimit } from "./common";
 
 /** Microsoft 공개 카탈로그(로그인 불필요)에서 현재 Game Pass 게임 목록을 가져온다. */
@@ -28,10 +29,14 @@ export async function refreshGamePassCatalog(force = false) {
   const consoleSet = new Set(consoleIds);
   const all = [...new Set([...pc, ...consoleIds])];
 
-  const batches = await mapLimit(chunk(all, 20), 4, (ids) =>
-    fetchJson<{ Products: Product[] }>(`${DISPLAY}?bigIds=${ids.join(",")}&market=KR&languages=ko-kr`, {}, "MS Store"),
-  );
-  const products = batches.flatMap((b) => b.Products);
+  const load = async (language: string) =>
+    (
+      await mapLimit(chunk(all, 20), 4, (ids) =>
+        fetchJson<{ Products: Product[] }>(`${DISPLAY}?bigIds=${ids.join(",")}&market=KR&languages=${language}`, {}, "MS Store"),
+      )
+    ).flatMap((b) => b.Products);
+  const products = await load("ko-kr");
+  const english = new Map((await load("en-us")).map((p) => [p.ProductId, p.LocalizedProperties[0]?.ProductTitle]));
 
   tx(() => {
     const db = getDb();
@@ -43,10 +48,11 @@ export async function refreshGamePassCatalog(force = false) {
       const lp = p.LocalizedProperties[0];
       if (!lp) continue;
       const img = lp.Images.find((i) => i.ImagePurpose === "Poster") ?? lp.Images.find((i) => i.ImagePurpose === "BoxArt");
+      const name = learnName({ title: lp.ProductTitle, titleEn: english.get(p.ProductId) });
       ins.run(
         p.ProductId,
-        lp.ProductTitle,
-        normalizeTitle(lp.ProductTitle),
+        name.title,
+        name.key,
         img ? `https:${img.Uri}?w=300` : null,
         pcSet.has(p.ProductId) ? 1 : 0,
         consoleSet.has(p.ProductId) ? 1 : 0,
