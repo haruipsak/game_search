@@ -9,12 +9,21 @@ function useAdminCall() {
   const [busy, setBusy] = useState(false);
   async function run(body: Record<string, unknown>, okText?: string) {
     setBusy(true);
-    const res = await fetch("/api/admin", { method: "POST", body: JSON.stringify(body) });
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) alert(data.error ?? "실패했어요.");
-    else if (okText) alert(okText);
-    if (res.ok) router.refresh();
+    try {
+      const res = await fetch("/api/admin", { method: "POST", body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (okText) alert(okText);
+        router.refresh();
+      } else {
+        // 앱이 거절하면 이유(error)가 온다. 없으면 앱이 꺼져 있어 역방향 프록시가 대신 답한 것이다
+        alert(data.error ?? `서버가 응답하지 않았어요 (오류 ${res.status}). 업데이트로 다시 시작하는 중일 수 있으니 1분쯤 뒤에 다시 눌러 주세요.`);
+      }
+    } catch {
+      alert("서버에 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.");
+    } finally {
+      setBusy(false);
+    }
   }
   return { busy, run };
 }

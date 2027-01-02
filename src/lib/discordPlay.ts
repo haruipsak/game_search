@@ -1,5 +1,5 @@
 import "server-only";
-import { getDb, newInviteCode, plain, tx } from "./db";
+import { getDb, getMeta, newInviteCode, plain, tx } from "./db";
 import { displayTitle, keyFor } from "./gameNames";
 import { HttpError } from "./auth";
 import { hmac } from "./crypto";
@@ -22,6 +22,12 @@ type Session = { user_id: number; title_norm: string; title: string; started_at:
 
 export function discordBotReady(): boolean {
   return !!process.env.DISCORD_BOT_TOKEN?.trim();
+}
+
+/** 봇을 Discord 서버에 초대하는 주소. 비밀 값은 들어 있지 않다. 봇이 한 번도 접속하지 못했으면 null */
+export function botInviteUrl(): string | null {
+  const appId = discordBotReady() && getMeta("discord_app_id");
+  return appId ? `https://discord.com/oauth2/authorize?client_id=${appId}&scope=bot+applications.commands&permissions=0` : null;
 }
 
 // ───────── 계정 연결 ─────────

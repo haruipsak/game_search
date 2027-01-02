@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Logo from "@/components/Logo";
 import { getCurrentUser } from "@/lib/auth";
-import { discordBotReady } from "@/lib/discordPlay";
+import { botInviteUrl, discordBotReady } from "@/lib/discordPlay";
 import { listMyGroups } from "@/lib/groups";
 import { mailReady } from "@/lib/mail";
 import { getAccounts } from "@/lib/queries";
@@ -14,6 +14,8 @@ export const metadata: Metadata = { title: "이용 가이드 · 같겜" };
 export default async function GuidePage() {
   const user = await getCurrentUser();
   const discord = discordBotReady();
+  // 봇을 아무나 넣지 않게 회원에게만 보여준다
+  const inviteUrl = user && botInviteUrl();
   const steps = [
     { title: "회원가입", text: "친구에게 받은 초대코드로 가입하면 그 친구의 그룹에 바로 들어가요.", href: "/login", action: "가입하러 가기", done: !!user },
     {
@@ -38,7 +40,7 @@ export default async function GuidePage() {
     { icon: "🟢", title: "Game Pass", href: "/gamepass", text: "지금 Game Pass로 할 수 있는 게임과, 그룹 친구 중 누가 해봤는지 봐요." },
     { icon: "🙋", title: "프로필", href: "/profile", text: "사진, 한 줄 소개, 자주 하는 게임을 꾸미고 친구 코드나 게이머태그를 그룹 사람들과 공유해요." },
     ...(discord
-      ? [{ icon: "⏱️", title: "접속 시간 기록", href: "/accounts#discord", text: "마비노기처럼 연동이 없는 게임도 Discord의 “○○ 하는 중”을 보고 켜 둔 시간을 재요. 설정에서 코드를 받아 Discord 서버에서 /같겜연결 에 넣으면 돼요." }]
+      ? [{ icon: "⏱️", title: "접속 시간 기록", href: "#discord", text: "마비노기처럼 연동이 없는 게임도 Discord의 “○○ 하는 중”을 보고 켜 둔 시간을 재요. 연결하는 방법은 아래에 있어요." }]
       : []),
     { icon: "💬", title: "의견 보내기", href: "/feedback", text: "불편한 점이나 바라는 점을 개발자에게 알려주세요." },
   ];
@@ -100,14 +102,14 @@ export default async function GuidePage() {
                 <p className="flex items-center gap-2 font-semibold">
                   <span aria-hidden>{f.icon}</span>
                   {f.title}
-                  {user && <span className="ml-auto text-zinc-500" aria-hidden>→</span>}
+                  {(user || f.href.startsWith("#")) && <span className="ml-auto text-zinc-500" aria-hidden>→</span>}
                 </p>
                 <p className="mt-1 text-sm break-keep text-zinc-400">{f.text}</p>
               </>
             );
             return (
               <li key={f.title}>
-                {user ? (
+                {user || f.href.startsWith("#") ? (
                   <Link href={f.href} className={`${box} block h-full hover:border-zinc-600`}>
                     {body}
                   </Link>
@@ -119,6 +121,51 @@ export default async function GuidePage() {
           })}
         </ul>
       </section>
+
+      {discord && (
+        <section id="discord" className="scroll-mt-28 space-y-3">
+          <h2 className="text-lg font-semibold">⏱️ Discord 접속 시간 기록하기</h2>
+          <p className="text-sm break-keep text-zinc-400">
+            같겜 봇이 Discord의 “○○ 하는 중”을 보고 게임을 켜 둔 시간을 재요. 원하는 사람만 연결하면 되고, 연결하지 않아도 다른 기능은 그대로 쓸 수 있어요.
+          </p>
+          <div className={`${box} space-y-2 text-sm`}>
+            <h3 className="font-semibold">1. 봇과 같은 서버에 있기</h3>
+            <p className="break-keep text-zinc-400">Discord는 같은 서버에 있는 사람의 활동만 봇에게 보여줘요. 둘 중 편한 방법을 고르세요.</p>
+            <ul className="list-disc space-y-1 pl-5 break-keep text-zinc-400">
+              <li>같겜 봇이 이미 있는 서버에 들어가기</li>
+              <li>
+                내가 관리하는 서버에 봇 넣기. 다른 사람과 같은 서버에 있고 싶지 않으면, 혼자 쓰는 서버를 새로 만들어 넣어도 돼요.{" "}
+                {inviteUrl && (
+                  <a href={inviteUrl} target="_blank" rel="noreferrer" className="text-sky-400 underline">
+                    내 서버에 봇 넣기
+                  </a>
+                )}
+              </li>
+            </ul>
+          </div>
+          <div className={`${box} space-y-2 text-sm`}>
+            <h3 className="font-semibold">2. 내 계정 연결하기</h3>
+            <ol className="list-decimal space-y-1 pl-5 break-keep text-zinc-400">
+              <li>
+                같겜{" "}
+                {user ? (
+                  <Link href="/accounts#discord" className="text-sky-400 underline">
+                    설정
+                  </Link>
+                ) : (
+                  "설정"
+                )}
+                의 ‘Discord 접속 시간 기록’에서 연결 코드를 받아요. 코드는 10분 동안 쓸 수 있어요.
+              </li>
+              <li>봇이 있는 서버의 아무 채널에서 /같겜연결 을 입력하고 코드를 넣어요.</li>
+              <li>Discord 설정에서 활동 공유를 켜요. 상태가 ‘오프라인 표시’면 기록되지 않아요.</li>
+            </ol>
+          </div>
+          <p className="text-xs break-keep text-zinc-500">
+            봇은 대화를 읽지 않고, 연결한 사람의 게임 활동만 저장해요. 설정에서 연결을 끊으면 접속 시간 기록도 지워져요.
+          </p>
+        </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">👑 그룹 랭킹 칭호</h2>
