@@ -1,0 +1,155 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import Logo from "@/components/Logo";
+import { getCurrentUser } from "@/lib/auth";
+import { discordBotReady } from "@/lib/discordPlay";
+import { listMyGroups } from "@/lib/groups";
+import { mailReady } from "@/lib/mail";
+import { getAccounts } from "@/lib/queries";
+import { TITLE_KEYS, TITLES } from "@/lib/titles";
+
+export const metadata: Metadata = { title: "이용 가이드 · 같겜" };
+
+/** 이용 가이드. 가입 전인 친구에게도 보여줄 수 있게 로그인 없이 열린다. 기능이 바뀌면 여기도 같이 고칠 것 */
+export default async function GuidePage() {
+  const user = await getCurrentUser();
+  const discord = discordBotReady();
+  const steps = [
+    { title: "회원가입", text: "친구에게 받은 초대코드로 가입하면 그 친구의 그룹에 바로 들어가요.", href: "/login", action: "가입하러 가기", done: !!user },
+    {
+      title: "플랫폼 연결",
+      text: "설정에서 쓰는 플랫폼을 연결하면 가진 게임을 불러와요. 연결 방법은 플랫폼마다 화면에 적혀 있어요.",
+      href: "/accounts",
+      action: "연결하러 가기",
+      done: !!user && getAccounts(user.id).length > 0,
+    },
+    {
+      title: "그룹 참여",
+      text: "그룹을 만들어 초대코드를 나눠 주거나, 받은 코드로 참여해요. 그룹은 여러 개여도 돼요.",
+      href: "/friends",
+      action: "그룹 보러 가기",
+      done: !!user && listMyGroups(user.id).length > 0,
+    },
+  ];
+  const features = [
+    { icon: "📚", title: "내 서재", href: "/library", text: "여러 플랫폼의 게임을 한 목록으로 봐요. 같은 게임은 하나로 합쳐지고, 플레이 시간순이나 최근에 한 순서로 볼 수 있어요." },
+    { icon: "🔍", title: "누가 갖고 있지?", href: "/search", text: "게임 이름을 한국어나 영어로 검색하면 누가 어떤 플랫폼에서 갖고 있는지 나와요. 검색하지 않으면 그룹 사람들의 게임을 모두 볼 수 있어요." },
+    { icon: "👥", title: "그룹", href: "/friends", text: "같은 그룹 사람의 게임 목록과 프로필을 봐요. 그룹 랭킹과 많이 한 게임 순위도 여기 있어요." },
+    { icon: "🟢", title: "Game Pass", href: "/gamepass", text: "지금 Game Pass로 할 수 있는 게임과, 그룹 친구 중 누가 해봤는지 봐요." },
+    { icon: "🙋", title: "프로필", href: "/profile", text: "사진, 한 줄 소개, 자주 하는 게임을 꾸미고 친구 코드나 게이머태그를 그룹 사람들과 공유해요." },
+    ...(discord
+      ? [{ icon: "⏱️", title: "접속 시간 기록", href: "/accounts#discord", text: "마비노기처럼 연동이 없는 게임도 Discord의 “○○ 하는 중”을 보고 켜 둔 시간을 재요. 설정에서 코드를 받아 Discord 서버에서 /같겜연결 에 넣으면 돼요." }]
+      : []),
+    { icon: "💬", title: "의견 보내기", href: "/feedback", text: "불편한 점이나 바라는 점을 개발자에게 알려주세요." },
+  ];
+  const questions = [
+    { q: "내 게임은 누가 볼 수 있나요?", a: "같은 그룹 사람만 볼 수 있어요. 설정에서 라이브러리 공개를 끄면 게임 목록과 플레이 기록은 나만 보고, 검색과 랭킹에서도 빠져요. 프로필은 같은 그룹 사람에게 계속 보여요." },
+    { q: "새로 산 게임이 안 보여요.", a: "설정에서 그 플랫폼을 동기화하면 나와요. 오류가 떠 있으면 안내대로 다시 연결해 주세요. PlayStation은 약 두 달마다 다시 연결해야 해요." },
+    { q: "Steam 게임이 하나도 안 나와요.", a: "Steam 프로필의 공개 설정에서 ‘내 프로필’과 ‘게임 세부 정보’를 모두 공개로 바꾼 뒤 다시 동기화해 주세요." },
+    { q: "Xbox나 PlayStation에서 일부 게임이 빠졌어요.", a: "이 플랫폼들은 주로 플레이한 기록이 있는 게임을 알려줘요. 사 두고 한 번도 켜지 않은 게임은 나오지 않을 수 있어요." },
+    { q: "닌텐도 게임은 어떻게 넣나요?", a: "닌텐도는 게임 목록을 가져올 방법이 없어 직접 입력해야 해요. 설정에서 한 줄에 하나씩 적으면 한꺼번에 추가돼요." },
+    ...(discord
+      ? [{ q: "접속 시간이 기록되지 않아요.", a: "연결한 뒤부터 기록해요. Discord 설정에서 활동 공유를 켜고, 상태를 ‘오프라인 표시’로 두지 않았는지 확인해 주세요." }]
+      : []),
+    ...(mailReady()
+      ? [{ q: "비밀번호를 잊으면 어떻게 하나요?", a: "설정에서 이메일을 미리 등록해 두면 로그인 화면의 ‘비밀번호를 잊었어요’에서 새로 정할 수 있어요." }]
+      : []),
+  ];
+  const box = "rounded-xl border border-zinc-800 p-4";
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-10">
+      <div className="flex items-center gap-4">
+        <Logo size={64} />
+        <div>
+          <h1 className="text-2xl font-bold">이용 가이드</h1>
+          <p className="text-sm text-zinc-400">여러 플랫폼에 흩어진 게임을 모아, 친구와 같이 할 게임을 찾는 곳이에요.</p>
+        </div>
+      </div>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">시작하기</h2>
+        <ol className="grid gap-3 sm:grid-cols-3">
+          {steps.map((s, i) => (
+            <li key={s.title} className={`${box} flex flex-col gap-2`}>
+              <p className="flex items-center gap-2 font-semibold">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-600 text-xs">{i + 1}</span>
+                {s.title}
+              </p>
+              <p className="text-sm break-keep text-zinc-400">{s.text}</p>
+              {s.done ? (
+                <p className="mt-auto text-sm text-emerald-400">✓ 완료했어요</p>
+              ) : (
+                (user || i === 0) && (
+                  <Link href={s.href} className="mt-auto text-sm text-sky-400 underline">
+                    {s.action}
+                  </Link>
+                )
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">할 수 있는 것</h2>
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {features.map((f) => {
+            const body = (
+              <>
+                <p className="flex items-center gap-2 font-semibold">
+                  <span aria-hidden>{f.icon}</span>
+                  {f.title}
+                  {user && <span className="ml-auto text-zinc-500" aria-hidden>→</span>}
+                </p>
+                <p className="mt-1 text-sm break-keep text-zinc-400">{f.text}</p>
+              </>
+            );
+            return (
+              <li key={f.title}>
+                {user ? (
+                  <Link href={f.href} className={`${box} block h-full hover:border-zinc-600`}>
+                    {body}
+                  </Link>
+                ) : (
+                  <div className={`${box} h-full`}>{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">👑 그룹 랭킹 칭호</h2>
+        <p className="text-sm text-zinc-400">그룹마다 1위에게 왕관과 칭호를 줘요.</p>
+        <dl className={`${box} space-y-2 text-sm`}>
+          {TITLE_KEYS.filter((k) => k !== "power" || discord).map((k) => (
+            <div key={k} className="flex gap-3">
+              <dt className="w-24 shrink-0 font-medium text-amber-300">{TITLES[k].name}</dt>
+              <dd className="text-zinc-400">{TITLES[k].desc}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">자주 묻는 질문</h2>
+        <div className="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
+          {questions.map((x) => (
+            <details key={x.q} className="px-4 py-3">
+              <summary className="cursor-pointer text-sm font-medium">{x.q}</summary>
+              <p className="mt-2 text-sm break-keep text-zinc-400">{x.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {!user && (
+        <Link href="/login" className="block rounded-lg bg-white py-2 text-center font-medium text-black">
+          로그인 / 회원가입
+        </Link>
+      )}
+    </div>
+  );
+}
