@@ -47,20 +47,29 @@ const CROWNS: Record<TitleKey, React.ReactNode> = {
       <path d="M4 25h24v4H4Z" fill="#be123c" />
     </g>
   ),
-  // 한전 이벤트 왕: 번개가 솟은 파란 왕관
+  // 한전 이벤트 왕: 파란 왕관 위에 솟은 송전탑. 작은 크기에서 뭉개지지 않게 철골은 꼭 필요한 선만 그린다
   power: (
-    <g stroke="#0c4a6e" strokeWidth="1.2" strokeLinejoin="round">
-      <path d="M4 26 2 10l7 8 7-6 7 6 7-8-2 16Z" fill="#38bdf8" />
-      <path d="M4 25h24v4H4Z" fill="#0284c7" />
-      <path d="M19.5 1 9.5 14.5h5.5L12.5 24 23 10.5h-6Z" fill="#fde047" />
+    <g strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 26 2 15l6 5h16l6-5-2 11Z" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.2" />
+      <g fill="none" stroke="#f1f5f9" strokeWidth="2">
+        <path d="M9 25 14 5l2-14 2 14 5 20M8 -1.5h16M4 6.5h24" />
+        <path d="M13.5 7 20.5 15 10.5 21M18.5 7 11.5 15 21.5 21" strokeWidth="1.3" />
+      </g>
+      <g fill="#fde047">
+        <circle cx="8" cy="1" r="1.9" />
+        <circle cx="24" cy="1" r="1.9" />
+        <circle cx="4" cy="9" r="1.9" />
+        <circle cx="28" cy="9" r="1.9" />
+      </g>
+      <path d="M4 25h24v4H4Z" fill="#0284c7" stroke="#0c4a6e" strokeWidth="1.2" />
     </g>
   ),
 };
 
-/** 칭호의 왕관 그림. 칭호 이름이 옆에 같이 있을 때는 읽어 주지 않아도 되게 label 을 비운다 */
+/** 칭호의 왕관 그림. 송전탑은 다른 왕관보다 높다. 칭호 이름이 옆에 같이 있을 때는 읽어 주지 않아도 되게 label 을 비운다 */
 export function Crown({ title, size, label, className, style }: { title: TitleKey; size: number; label?: string; className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 32 30" width={size} className={`shrink-0 ${className ?? ""}`} style={style} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+    <svg viewBox={title === "power" ? "0 -11 32 41" : "0 0 32 30"} width={size} className={`shrink-0 ${className ?? ""}`} style={style} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
       {CROWNS[title]}
     </svg>
   );

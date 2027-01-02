@@ -29,7 +29,7 @@ export default function RankingView({ ranking, userId }: { ranking: GroupRanking
         {TITLE_KEYS.filter((key) => key !== "power" || showPower).map((key) => (
           <section key={key} className="space-y-3 rounded-xl border border-zinc-800 p-4">
             <div>
-              <h2 className="flex items-center gap-2 text-lg font-semibold">
+              <h2 className="flex h-8 items-center gap-2 text-lg font-semibold">
                 <Crown title={key} size={24} />
                 {TITLES[key].name}
               </h2>
