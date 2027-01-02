@@ -75,6 +75,7 @@ export default function DiscordLinkForm({ link, inviteUrl }: { link: DiscordLink
         <details className="text-sm">
           <summary className="cursor-pointer text-zinc-300">같겜 봇이 있는 서버에 들어가 있지 않나요?</summary>
           <div className="mt-2 space-y-2 text-zinc-400">
+            <p>Discord는 봇과 같은 서버에 있는 사람의 “○○ 하는 중”만 봇에게 보여줘요. 그래서 봇과 함께 들어가 있는 서버가 하나는 필요해요.</p>
             <p>내가 관리하는 서버에 봇을 직접 넣어도 돼요. Discord에서 혼자 쓰는 서버를 새로 만들어 넣어도 똑같이 기록돼요.</p>
             <a href={inviteUrl} target="_blank" rel="noreferrer" className="inline-block text-sky-400 underline">
               내 서버에 봇 넣기

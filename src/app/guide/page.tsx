@@ -152,11 +152,11 @@ export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
           <p className="text-sm font-semibold break-keep">아래 1단계와 2단계를 모두 해야 기록돼요.</p>
           <div className={`${box} space-y-2 text-sm`}>
             <h3 className="font-semibold">1단계. 봇과 같은 서버에 있기</h3>
-            <p className="break-keep text-zinc-400">Discord는 같은 서버에 있는 사람의 활동만 봇에게 보여줘요. 봇이 있는 서버에 이미 들어가 있으면 2단계로 넘어가세요. 아니면 아래 A와 B 중 하나만 하면 돼요.</p>
+            <p className="break-keep text-zinc-400">봇이 있는 서버에 이미 들어가 있으면 2단계로 넘어가세요. 아니면 아래 A와 B 중 하나만 하면 돼요.</p>
             <ul className="space-y-1 break-keep text-zinc-400">
               <li><b className="text-zinc-200">A.</b> 같겜 봇이 이미 있는 서버에 들어가기</li>
               <li>
-                <b className="text-zinc-200">B.</b> 내가 관리하는 서버에 봇 넣기. 다른 사람과 같은 서버에 있고 싶지 않으면, 혼자 쓰는 서버를 새로 만들어 넣어도 돼요.{" "}
+                <b className="text-zinc-200">B.</b> 내가 관리하는 서버에 봇 넣기. 모르는 사람이 있는 서버에 들어가기 싫으면, 혼자 쓰는 서버를 만들어 봇만 넣어도 돼요.{" "}
                 {inviteUrl && (
                   <a href={inviteUrl} target="_blank" rel="noreferrer" className="text-sky-400 underline">
                     내 서버에 봇 넣기
@@ -164,6 +164,12 @@ export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
                 )}
               </li>
             </ul>
+            <div className="rounded-lg bg-zinc-900 p-3 break-keep">
+              <p className="font-medium">왜 서버에 봇이 있어야 하나요?</p>
+              <p className="mt-1 text-zinc-400">
+                Discord는 봇과 같은 서버에 있는 사람의 “○○ 하는 중”만 봇에게 보여줘요. 같은 서버에 없으면 계정을 연결해도 봇이 내 게임을 볼 수 없어 시간을 잴 수 없어요. 게임을 그 서버에서 할 필요는 없고, 나와 봇이 함께 들어가 있기만 하면 돼요.
+              </p>
+            </div>
           </div>
           <div className={`${box} space-y-2 text-sm`}>
             <h3 className="font-semibold">2단계. 내 계정 연결하기</h3>
