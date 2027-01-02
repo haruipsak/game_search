@@ -217,7 +217,11 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
     source_title: "TEXT", // title_norm 을 만든 이름 (영어 이름을 알면 영어). title 은 화면에 보여줄 이름
   },
   game_names: {
-    adult: "INTEGER", // Steam 이 성인용(성적인 내용)으로 분류한 게임이면 1. NULL = 모름
+    adult: "INTEGER", // 1 = Steam 이 성인용(성적인 내용)으로 분류, 0 = 아님, 2 = Steam 에서 지워져 확인할 수 없음, NULL = 아직 모름
+  },
+  steam_apps: {
+    adult: "INTEGER", // 상점 정보로 본 성인용 여부. NULL = 상점에 정보가 없음
+    owned_adult: "INTEGER", // 보유 게임 목록의 내용 표시로 본 성인용 여부 (상점에서 지워진 게임도 알 수 있다). NULL = 표시가 없음
   },
   accounts: {
     // 영어 이름을 받기 위한 자동 동기화를 시도한 횟수 (autoSync.ts)
@@ -238,6 +242,7 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
 /** 컬럼을 새로 추가한 직후 한 번 실행할 SQL (데이터 이관, 인덱스) */
 const ON_COLUMN_ADDED: Record<string, string> = {
   "game_names.adult": "UPDATE steam_apps SET checked_at = 0", // 이미 확인한 게임도 성인용인지 다시 묻는다
+  "steam_apps.adult": "UPDATE steam_apps SET checked_at = 0", // 상점에서 지워진 게임을 가려내려고 다시 묻는다
   "group_members.is_manager": "UPDATE group_members SET is_manager = 1 WHERE can_manage_discord = 1 OR can_kick = 1",
   "users.email": "CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)",
 };

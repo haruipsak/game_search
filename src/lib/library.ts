@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb, normalizeTitle, tx } from "./db";
 import { hasHangul, learnName } from "./gameNames";
-import { checkNewSteamApps, updateGameNames } from "./gameLookup";
+import { checkNewSteamApps, markAdult, updateGameNames } from "./gameLookup";
 import { decrypt, encrypt } from "./crypto";
 import { PlatformError, type FetchedGame, type Platform } from "./platforms/common";
 import * as steam from "./platforms/steam";
@@ -174,13 +174,19 @@ function replaceGames(acc: AccountRow, games: FetchedGame[]) {
        ON CONFLICT(account_id, external_id) DO NOTHING`,
     );
     const steamApp = db.prepare("SELECT title_en, image_url FROM steam_apps WHERE appid = ?");
+    const ownedAdult = db.prepare(
+      "INSERT INTO steam_apps(appid, checked_at, owned_adult) VALUES(?, 0, ?) ON CONFLICT(appid) DO UPDATE SET owned_adult = MAX(COALESCE(owned_adult, 0), excluded.owned_adult)",
+    );
+    const keys = new Set<string>();
     for (const g of games) {
       if (!g.title) continue;
+      if (acc.platform === "steam" && g.adult !== undefined) ownedAdult.run(g.externalId, Number(g.adult));
       const app = acc.platform === "steam" ? (steamApp.get(g.externalId) as { title_en: string | null; image_url: string | null } | undefined) : undefined;
       const titleEn = app?.title_en ?? g.titleEn;
       const imageUrl = (app?.image_url ?? g.imageUrl)?.replace(/^http:\/\//i, "https://") ?? null;
       // Steam 은 그림 주소를 확인하기 전이라 사전에는 넣지 않는다
       const name = learnName({ title: g.title, titleEn, image: acc.platform === "steam" ? app?.image_url : imageUrl });
+      keys.add(name.key);
       ins.run(
         acc.user_id,
         acc.id,
@@ -196,6 +202,7 @@ function replaceGames(acc: AccountRow, games: FetchedGame[]) {
         g.isPsPlus === undefined ? null : Number(g.isPsPlus),
       );
     }
+    markAdult(keys);
   });
 }
 

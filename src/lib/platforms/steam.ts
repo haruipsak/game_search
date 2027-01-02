@@ -1,6 +1,9 @@
 import "server-only";
 import { fetchJson, PlatformError, type FetchedGame, type LinkResult, type SyncResult } from "./common";
 
+/** Steam 내용 표시: 3 성인 전용 성적인 내용, 4 잦은 노출이나 성적인 내용. 1(일부 노출)은 엘든 링 같은 보통 게임에도 흔해서 뺀다 */
+export const isAdult = (descriptors?: number[]) => !!descriptors?.some((d) => d === 3 || d === 4);
+
 const API = "https://api.steampowered.com";
 
 function apiKey(): string {
@@ -36,11 +39,11 @@ export async function link(input: { profile: string }): Promise<LinkResult> {
   return { externalId: steamId, displayName: r.response.players[0]?.personaname ?? steamId, credentials: null };
 }
 
-type OwnedGame = { appid: number; name: string; playtime_forever: number; rtime_last_played?: number };
+type OwnedGame = { appid: number; name: string; playtime_forever: number; rtime_last_played?: number; content_descriptorids?: number[] };
 
 export async function sync(steamId: string): Promise<SyncResult> {
   const r = await fetchJson<{ response: { game_count?: number; games?: OwnedGame[] } }>(
-    `${API}/IPlayerService/GetOwnedGames/v1/?key=${apiKey()}&steamid=${steamId}&include_appinfo=1&include_played_free_games=1&format=json`,
+    `${API}/IPlayerService/GetOwnedGames/v1/?key=${apiKey()}&steamid=${steamId}&include_appinfo=1&include_extended_appinfo=1&include_played_free_games=1&format=json`,
     {},
     "Steam",
   );
@@ -57,6 +60,7 @@ export async function sync(steamId: string): Promise<SyncResult> {
     imageUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.appid}/header.jpg`,
     playtimeMinutes: g.playtime_forever,
     lastPlayedAt: g.rtime_last_played ? g.rtime_last_played * 1000 : null,
+    adult: g.content_descriptorids?.length ? isAdult(g.content_descriptorids) : undefined,
   }));
   return { games };
 }

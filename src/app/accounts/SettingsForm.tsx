@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import PasswordInput from "@/components/PasswordInput";
 
-type Props = { isPublic: boolean; showAdult: boolean; adultCount: number; siteRanking: boolean };
+type Props = { isPublic: boolean; showAdult: boolean; adultCount: number; unknownCount: number; siteRanking: boolean };
 
-export default function SettingsForm({ isPublic, showAdult, adultCount, siteRanking }: Props) {
+export default function SettingsForm({ isPublic, showAdult, adultCount, unknownCount, siteRanking }: Props) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -33,10 +33,12 @@ export default function SettingsForm({ isPublic, showAdult, adultCount, siteRank
       <div className="space-y-1">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" defaultChecked={showAdult} onChange={(e) => save({ showAdult: e.target.checked })} />
-          성인 게임도 보여주기 <span className="text-zinc-400">(내 서재에 {adultCount}개)</span>
+          <span>
+            성인 게임도 보여주기 <span className="text-zinc-400">(내 서재에 {adultCount}개{unknownCount > 0 && `, 확인 안 됨 ${unknownCount}개`})</span>
+          </span>
         </label>
         <p className="text-xs break-keep text-zinc-500">
-          꺼 두면 성인 게임은 나에게만 보이고, 그룹 사람들의 화면과 검색, 랭킹에서 빠져요. Steam이 성인용으로 분류한 게임만 자동으로 찾으니, 다른 게임은 내 서재에서 하나씩 숨겨 주세요.
+          꺼 두면 성인 게임은 나에게만 보이고, 그룹 사람들의 화면과 검색, 랭킹에서 빠져요. Steam에서 지워져 성인용인지 확인할 수 없는 게임도 같이 숨겨요. 다른 플랫폼의 게임은 자동으로 찾지 못하니 내 서재에서 하나씩 숨겨 주세요.
         </p>
       </div>
       <div className="space-y-1">
