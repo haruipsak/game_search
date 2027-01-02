@@ -63,6 +63,8 @@ export async function linkAccount(userId: number, platform: Platform, input: Rec
         .prepare("SELECT * FROM accounts WHERE user_id = ? AND platform = ? AND external_id = ?")
         .get(userId, platform, res.externalId) as AccountRow | undefined)
     : firstAccount(userId, platform);
+  // 진행 중인 동기화가 새 로그인 정보를 옛 것으로 덮어쓰지 않게 끝날 때까지 기다린다
+  if (existing) await syncing.get(existing.id)?.catch(() => {});
   const creds = res.credentials ? encrypt(res.credentials) : null;
 
   let accountId: number;
@@ -97,7 +99,20 @@ function countGames(accountId: number): number {
   return (getDb().prepare("SELECT COUNT(*) AS c FROM games WHERE account_id = ?").get(accountId) as { c: number }).c;
 }
 
-export async function syncAccount(userId: number, accountId: number): Promise<{ count: number }> {
+/** 진행 중인 동기화. 같은 계정을 동시에 돌리면 한 번만 쓸 수 있는 로그인 토큰이 꼬일 수 있어 하나로 합친다 */
+const syncing = ((globalThis as { __syncing?: Map<number, Promise<{ count: number }>> }).__syncing ??= new Map());
+
+/** 계정 하나 동기화. auto: 사용자가 누르지 않은 자동 동기화 */
+export async function syncAccount(userId: number, accountId: number, auto = false): Promise<{ count: number }> {
+  // 남의 계정 번호로 진행 중인 결과를 받아 가지 못하게 주인부터 확인한다
+  const current = getAccount(userId, accountId) && syncing.get(accountId);
+  if (current) return current;
+  const run = runSync(userId, accountId, auto).finally(() => syncing.delete(accountId));
+  syncing.set(accountId, run);
+  return run;
+}
+
+async function runSync(userId: number, accountId: number, auto: boolean): Promise<{ count: number }> {
   const acc = getAccount(userId, accountId);
   if (!acc) throw new PlatformError("연결된 계정이 없습니다.");
   const platform = acc.platform;
@@ -120,11 +135,16 @@ export async function syncAccount(userId: number, accountId: number): Promise<{ 
         result = await psn.sync(decrypt(acc.credentials_enc));
         break;
     }
-    replaceGames(acc, result.games);
-    db.prepare("UPDATE accounts SET last_synced_at = ?, last_error = NULL WHERE id = ?").run(Date.now(), accountId);
+    // 새 로그인 토큰부터 저장한다 (뒤에서 실패해도 다음에 로그인할 수 있게)
     if (result.credentials) {
       db.prepare("UPDATE accounts SET credentials_enc = ? WHERE id = ?").run(encrypt(result.credentials), accountId);
     }
+    // 일부만 받아온 것일 수 있다. 사용자가 누른 것이 아니면 게임이 크게 줄 때 기존 목록을 그대로 둔다
+    if (auto && result.games.length < countSynced(accountId) / 2) {
+      throw new PlatformError("자동 동기화에서 게임 목록을 다 받지 못해 기존 목록을 그대로 두었어요. 설정에서 직접 동기화해 주세요.");
+    }
+    replaceGames(acc, result.games);
+    db.prepare("UPDATE accounts SET last_synced_at = ?, last_error = NULL WHERE id = ?").run(Date.now(), accountId);
     // 새 게임의 한국어 이름과 그림은 뒤에서 찾아 채운다
     void updateGameNames();
     return { count: result.games.length };
@@ -133,6 +153,10 @@ export async function syncAccount(userId: number, accountId: number): Promise<{ 
     db.prepare("UPDATE accounts SET last_error = ? WHERE id = ?").run(msg, accountId);
     throw new PlatformError(msg);
   }
+}
+
+function countSynced(accountId: number): number {
+  return (getDb().prepare("SELECT COUNT(*) AS c FROM games WHERE account_id = ? AND manual = 0").get(accountId) as { c: number }).c;
 }
 
 /** 자동 동기화된 게임은 계정 단위로 통째로 교체 (수동 추가 항목은 유지) */

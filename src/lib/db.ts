@@ -206,6 +206,10 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
     is_psplus: "INTEGER",
     source_title: "TEXT", // title_norm 을 만든 이름 (영어 이름을 알면 영어). title 은 화면에 보여줄 이름
   },
+  accounts: {
+    // 영어 이름을 받기 위한 자동 동기화를 시도한 횟수 (autoSync.ts)
+    auto_sync_tries: "INTEGER NOT NULL DEFAULT 0",
+  },
   share_groups: {
     discord_invite: "TEXT", // 그룹의 Discord 서버 초대 링크 (https://discord.gg/xxxx)
   },
