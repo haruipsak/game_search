@@ -45,6 +45,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <Link href="/feedback" className="text-zinc-300 underline hover:text-white">
               의견 보내기
             </Link>
+            <span aria-hidden> · </span>
+            <Link href="/guide" className="text-zinc-300 underline hover:text-white">
+              이용 가이드
+            </Link>
           </footer>
         )}
       </body>

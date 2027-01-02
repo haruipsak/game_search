@@ -4,12 +4,14 @@ import Logo from "./Logo";
 import LogoutButton from "./LogoutButton";
 import Avatar from "./Avatar";
 
-const LINKS = [
+const LINKS: { href: string; label: string; wideOnly?: boolean }[] = [
   { href: "/library", label: "내 서재" },
   { href: "/search", label: "누가 갖고 있지?" },
   { href: "/friends", label: "그룹" },
   { href: "/gamepass", label: "Game Pass" },
   { href: "/accounts", label: "설정" },
+  // 휴대폰에서는 메뉴가 세 줄이 되지 않게 숨긴다 (화면 맨 아래에도 링크가 있다)
+  { href: "/guide", label: "가이드", wideOnly: true },
 ];
 
 export default function Nav({ user }: { user: User }) {
@@ -21,7 +23,7 @@ export default function Nav({ user }: { user: User }) {
           같겜
         </Link>
         {LINKS.map((l) => (
-          <Link key={l.href} href={l.href} className="text-sm text-zinc-300 hover:text-white">
+          <Link key={l.href} href={l.href} className={`text-sm text-zinc-300 hover:text-white ${l.wideOnly ? "hidden sm:block" : ""}`}>
             {l.label}
           </Link>
         ))}

@@ -83,6 +83,11 @@ export default function LoginPage() {
           </Link>
         </p>
       )}
+      <p className="text-center text-sm">
+        <Link href="/guide" className="text-zinc-400 hover:text-white">
+          같겜은 어떤 곳인가요?
+        </Link>
+      </p>
       {asking && (
         <ConsentDialog
           onAgree={() => {

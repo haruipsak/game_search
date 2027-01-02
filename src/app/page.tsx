@@ -37,6 +37,15 @@ export default async function Home() {
         </p>
       )}
       <h1 className="text-2xl font-bold">{user.display_name}님, 안녕하세요!</h1>
+      {(summary.gameCount === 0 || groups.length === 0) && (
+        <Link href="/guide" className="flex items-center justify-between gap-2 rounded-xl border border-violet-700 bg-violet-950/40 p-4 hover:border-violet-500">
+          <span>
+            <span className="block font-semibold">같겜이 처음이신가요?</span>
+            <span className="block text-sm text-zinc-300">시작하는 방법과 할 수 있는 것을 가이드에서 볼 수 있어요.</span>
+          </span>
+          <span className="text-zinc-400" aria-hidden>→</span>
+        </Link>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <section className={card}>
