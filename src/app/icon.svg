@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<radialGradient id="bg" cx=".5" cy=".38" r=".75"><stop offset="0" stop-color="#7a5cff"/><stop offset=".55" stop-color="#5238c9"/><stop offset="1" stop-color="#35229a"/></radialGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#ffd761" stop-opacity=".5"/><stop offset="1" stop-color="#ffd761" stop-opacity="0"/></radialGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset="1" stop-color="#ffb81f"/></linearGradient>
+<linearGradient id="pad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfd0ec"/></linearGradient>
+</defs>
+<rect rx="112" width="512" height="512" fill="url(#bg)"/>
+<g transform="translate(-51.2 -49) scale(1.2)">
+<ellipse cx="256" cy="150" rx="210" ry="120" fill="url(#glow)"/>
+<ellipse cx="256" cy="140" rx="98" ry="29" fill="none" stroke="url(#gold)" stroke-width="21"/>
+<path d="M172 212 H340 C392 212 414 246 424 300 C432 344 436 396 398 404 C366 410 350 376 328 350 C322 343 314 340 304 340 H208 C198 340 190 343 184 350 C162 376 146 410 114 404 C76 396 80 344 88 300 C98 246 120 212 172 212Z" fill="url(#pad)"/>
+<path d="M163 244h26v22h22v26h-22v22h-26v-22h-22v-26h22z" fill="#2a2360"/>
+<g><circle cx="336" cy="253" r="13.5" fill="#ffb81f"/><circle cx="336" cy="305" r="13.5" fill="#3fb984"/><circle cx="310" cy="279" r="13.5" fill="#4c8df6"/><circle cx="362" cy="279" r="13.5" fill="#f0596b"/></g>
+<rect x="232" y="268" width="17" height="10" rx="5" fill="#8d8ac0"/><rect x="263" y="268" width="17" height="10" rx="5" fill="#8d8ac0"/>
+</g>
+</svg>

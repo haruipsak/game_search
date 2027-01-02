@@ -1,4 +1,6 @@
-# 🎮 같겜 (gatgame)
+<img src="public/icon-192.png" alt="" width="96">
+
+# 같겜 (gatgame)
 
 **친구랑 같이 할 게임, 이미 다 갖고 있을지도?**
 

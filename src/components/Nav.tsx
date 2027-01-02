@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { User } from "@/lib/auth";
+import Logo from "./Logo";
 import LogoutButton from "./LogoutButton";
 import Avatar from "./Avatar";
 
@@ -15,8 +16,9 @@ export default function Nav({ user }: { user: User }) {
   return (
     <header className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
       <nav className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-        <Link href="/" title="홈" className="mr-2 flex items-center gap-1.5 leading-none font-bold">
-          <span className="text-[1.1em]" aria-hidden>🎮</span>같겜
+        <Link href="/" title="홈" className="mr-2 flex items-center gap-2 leading-none font-bold">
+          <Logo size={28} />
+          같겜
         </Link>
         {LINKS.map((l) => (
           <Link key={l.href} href={l.href} className="text-sm text-zinc-300 hover:text-white">

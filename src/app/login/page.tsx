@@ -1,5 +1,6 @@
 "use client";
 
+import Logo from "@/components/Logo";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,8 +38,9 @@ export default function LoginPage() {
   return (
     <div className="mx-auto mt-16 max-w-sm space-y-6">
       <div className="space-y-1 text-center">
-        <h1 className="flex items-center justify-center gap-2 text-2xl leading-none font-bold">
-          <span className="text-[1.1em]" aria-hidden>🎮</span>같겜
+        <h1 className="flex flex-col items-center gap-3 pb-1 text-3xl leading-none font-bold">
+          <Logo size={96} />
+          같겜
         </h1>
         <p className="text-sm text-zinc-400">친구랑 같이 할 게임, 이미 다 갖고 있을지도?</p>
       </div>
