@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { squash } from "@/lib/searchText";
 import GameImage from "./GameImage";
 import GameSearchInput, { suggestFrom } from "./GameSearchInput";
@@ -19,6 +20,8 @@ export type LibraryGame = {
   in_gamepass: number;
   title_en: string | null;
   names: string;
+  hidden: number;
+  adult: number;
 };
 
 type Merged = {
@@ -31,16 +34,29 @@ type Merged = {
   playtime: number;
   lastPlayed: number;
   gamepass: boolean;
+  hidden: boolean;
+  adult: boolean;
   entries: LibraryGame[];
 };
 
 type Sort = "title" | "playtime" | "recent";
 
-export default function LibraryView({ games, emptyText }: { games: LibraryGame[]; emptyText?: string }) {
+export default function LibraryView({ games, emptyText, editable = false }: { games: LibraryGame[]; emptyText?: string; /** 내 서재: 게임마다 숨기기 버튼을 보여준다 */ editable?: boolean }) {
   const [q, setQ] = useState("");
   const [platforms, setPlatforms] = useState<string[]>([]);
   const [sort, setSort] = useState<Sort>("title");
   const [gpOnly, setGpOnly] = useState(false);
+  const [hiddenOnly, setHiddenOnly] = useState(false);
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  async function setHidden(m: Merged) {
+    setBusy(true);
+    const res = await fetch("/api/me/games", { method: "POST", body: JSON.stringify({ titleNorm: m.key, hidden: !m.hidden }) }).catch(() => null);
+    if (!res?.ok) alert("바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
+    setBusy(false);
+    router.refresh();
+  }
 
   const available = PLATFORM_ORDER.filter((p) => games.some((g) => g.platform === p));
 
@@ -49,7 +65,7 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
     for (const g of games) {
       let m = map.get(g.title_norm);
       if (!m) {
-        m = { key: g.title_norm, title: g.title, sub: g.title_en !== g.title ? g.title_en : null, names: g.names, image: null, platforms: [], playtime: 0, lastPlayed: 0, gamepass: false, entries: [] };
+        m = { key: g.title_norm, title: g.title, sub: g.title_en !== g.title ? g.title_en : null, names: g.names, image: null, platforms: [], playtime: 0, lastPlayed: 0, gamepass: false, hidden: !!g.hidden, adult: !!g.adult, entries: [] };
         map.set(g.title_norm, m);
       }
       m.entries.push(g);
@@ -69,7 +85,8 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
       (m) =>
         (!needle || m.names.includes(needle)) &&
         (platforms.length === 0 || m.platforms.some((p) => platforms.includes(p))) &&
-        (!gpOnly || m.gamepass),
+        (!gpOnly || m.gamepass) &&
+        (!hiddenOnly || m.hidden),
     );
     out.sort((a, b) =>
       sort === "playtime"
@@ -79,7 +96,8 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
           : a.title.localeCompare(b.title, "ko"),
     );
     return out;
-  }, [merged, q, platforms, sort, gpOnly]);
+  }, [merged, q, platforms, sort, gpOnly, hiddenOnly]);
+  const hiddenCount = merged.filter((m) => m.hidden).length;
 
   const toggle = (p: string) => setPlatforms((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
 
@@ -117,6 +135,17 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
         >
           Game Pass 포함
         </button>
+        {editable && (hiddenCount > 0 || hiddenOnly) && (
+          <button
+            onClick={() => setHiddenOnly((v) => !v)}
+            aria-pressed={hiddenOnly}
+            className={`rounded-full border px-3 py-1 text-sm ${
+              hiddenOnly ? "border-white bg-white text-black" : "border-zinc-700 text-zinc-300 hover:border-zinc-500"
+            }`}
+          >
+            숨긴 게임 ({hiddenCount})
+          </button>
+        )}
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value as Sort)}
@@ -132,11 +161,33 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
         {list.length}개 게임 {list.length !== merged.length && `(전체 ${merged.length}개)`}
       </p>
 
+      {editable && <p className="text-xs text-zinc-500">게임 그림의 눈 모양을 누르면 그룹 사람들에게 숨기거나 보여줄 수 있어요.</p>}
+
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {list.map((m) => (
           <li key={m.key} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
-            <div className="flex aspect-[16/9] items-center justify-center bg-zinc-800">
-              <GameImage src={m.image} title={m.title} />
+            <div className="relative flex aspect-[16/9] items-center justify-center bg-zinc-800">
+              <span className={`h-full w-full ${m.hidden ? "opacity-40" : ""}`}>
+                <GameImage src={m.image} title={m.title} />
+              </span>
+              {editable && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setHidden(m)}
+                  title={m.hidden ? "그룹 사람들에게 보이기" : "그룹 사람들에게 숨기기"}
+                  aria-label={`${m.title} ${m.hidden ? "그룹 사람들에게 보이기" : "그룹 사람들에게 숨기기"}`}
+                  className={`absolute top-1 right-1 flex h-8 w-8 items-center justify-center rounded-full ${
+                    m.hidden ? "bg-white text-black" : "bg-black/60 text-zinc-200 hover:bg-black"
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3" />
+                    {m.hidden && <path d="M4 4l16 16" />}
+                  </svg>
+                </button>
+              )}
             </div>
             <div className="space-y-1 p-2">
               <p className="line-clamp-2 text-sm font-medium leading-tight" title={m.title}>
@@ -146,6 +197,8 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
                 {m.platforms.map((p) => (
                   <PlatformBadge key={p} platform={p} />
                 ))}
+                {editable && m.hidden && <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-black">나만 보기</span>}
+                {editable && m.adult && <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold">성인</span>}
                 {m.gamepass && (
                   <span className="rounded bg-green-500 px-1.5 py-0.5 text-[10px] font-semibold text-black">Game Pass</span>
                 )}

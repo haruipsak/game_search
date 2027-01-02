@@ -2,6 +2,7 @@ import "server-only";
 import { getDb, getMeta, plain } from "./db";
 import { refreshGamePassCatalog } from "./platforms/gamepass";
 import { sharesGroup, visibleUserSql } from "./groups";
+import { hiddenSql, sharedSql } from "./sharing";
 import { searchScore, squash } from "./searchText";
 
 export type GameRow = {
@@ -19,18 +20,25 @@ export type GameRow = {
   title_en: string | null;
   /** 검색용 이름들 (searchText.ts) */
   names: string;
+  /** 그룹 사람들에게 숨긴 게임 */
+  hidden: number;
+  adult: number;
 };
 
 /** 게임 이름 사전에서 가져오는 값. games g 에 LEFT JOIN game_names n 을 붙여 쓴다 */
 const NAMES = "COALESCE(n.search, g.title_norm) AS names";
 
-export function getLibrary(userId: number): GameRow[] {
+/** 남에게 보여도 되는 게임만. games g 에 붙여 쓴다 */
+const SHARED = sharedSql("g.user_id", "g.title_norm");
+
+/** shared: 그룹 사람들에게 보이는 게임만 (남의 서재를 볼 때) */
+export function getLibrary(userId: number, shared: boolean): GameRow[] {
   return getDb()
     .prepare(
       `SELECT g.id, g.platform, g.title, g.title_norm, COALESCE(n.image_url, g.image_url) AS image_url, n.title_en, ${NAMES}, g.playtime_minutes, g.last_played_at,
-              g.is_gamepass, g.manual,
+              g.is_gamepass, g.manual, ${hiddenSql("g.user_id", "g.title_norm")} AS hidden, COALESCE(n.adult, 0) AS adult,
               EXISTS(SELECT 1 FROM gamepass_catalog c WHERE c.title_norm = g.title_norm) AS in_gamepass
-       FROM games g LEFT JOIN game_names n ON n.title_norm = g.title_norm WHERE g.user_id = ? ORDER BY g.title COLLATE NOCASE`,
+       FROM games g LEFT JOIN game_names n ON n.title_norm = g.title_norm WHERE g.user_id = ?${shared ? ` AND ${SHARED}` : ""} ORDER BY g.title COLLATE NOCASE`,
     )
     .all(userId).map(plain) as GameRow[];
 }
@@ -100,7 +108,7 @@ export function getMember(id: number, viewerId: number): Member | undefined {
   const row = getDb()
     .prepare(
       `SELECT u.id, u.username, u.display_name, u.is_public,
-              (SELECT COUNT(DISTINCT g.title_norm) FROM games g WHERE g.user_id = u.id) AS game_count
+              (SELECT COUNT(DISTINCT g.title_norm) FROM games g WHERE g.user_id = u.id AND ${SHARED}) AS game_count
        FROM users u WHERE u.id = ?`,
     )
     .get(id) as Member | undefined;
@@ -123,7 +131,7 @@ export function searchOwners(query: string, viewerId: number): OwnerHit[] {
     .prepare(
       `SELECT g.title_norm, g.title, COALESCE(n.image_url, g.image_url) AS image_url, ${NAMES}, g.platform, g.playtime_minutes, u.id AS user_id, u.display_name, u.avatar_updated_at
        FROM games g JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.title_norm = g.title_norm
-       WHERE ${visibleUserSql("u")} AND instr(COALESCE(n.search, g.title_norm), ?) > 0
+       WHERE ${visibleUserSql("u")} AND ${SHARED} AND instr(COALESCE(n.search, g.title_norm), ?) > 0
        ORDER BY g.title COLLATE NOCASE LIMIT 2000`,
     )
     .all(viewerId, viewerId, needle).map(plain) as {
@@ -177,7 +185,7 @@ export function suggestGames(query: string, viewerId: number, limit = 8): GameSu
       `SELECT g.title_norm AS key, MIN(g.title) AS title, n.title_en, COALESCE(n.image_url, MAX(g.image_url)) AS image, ${NAMES},
               COUNT(DISTINCT g.user_id) AS owners
        FROM games g JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.title_norm = g.title_norm
-       WHERE ${visibleUserSql("u")} AND instr(COALESCE(n.search, g.title_norm), ?) > 0 GROUP BY g.title_norm`,
+       WHERE ${visibleUserSql("u")} AND ${SHARED} AND instr(COALESCE(n.search, g.title_norm), ?) > 0 GROUP BY g.title_norm`,
     )
     .all(viewerId, viewerId, needle) as { key: string; title: string; title_en: string | null; image: string | null; names: string; owners: number }[];
   return rows
@@ -232,7 +240,7 @@ export function getGroupLibrary(viewerId: number): GroupLibrary {
               GROUP_CONCAT(DISTINCT g.platform) AS platforms, COALESCE(SUM(g.playtime_minutes), 0) AS playtime,
               (MAX(g.is_gamepass) OR EXISTS(SELECT 1 FROM gamepass_catalog c WHERE c.title_norm = g.title_norm)) AS in_gamepass
        FROM games g JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.title_norm = g.title_norm
-       WHERE ${visibleUserSql("u")}
+       WHERE ${visibleUserSql("u")} AND ${SHARED}
        GROUP BY g.title_norm, g.user_id
        ORDER BY u.id = ? DESC, u.display_name COLLATE NOCASE`,
     )
@@ -292,7 +300,7 @@ export function getGamePassOwners(viewerId: number): Record<string, string[]> {
       `SELECT DISTINCT g.title_norm, u.display_name FROM games g
        JOIN users u ON u.id = g.user_id
        JOIN gamepass_catalog c ON c.title_norm = g.title_norm
-       WHERE ${visibleUserSql("u")}`,
+       WHERE ${visibleUserSql("u")} AND ${SHARED}`,
     )
     .all(viewerId, viewerId).map(plain) as { title_norm: string; display_name: string }[];
   const out: Record<string, string[]> = {};

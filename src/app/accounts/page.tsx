@@ -3,6 +3,7 @@ import { pageUser } from "@/lib/page";
 import { getEmail } from "@/lib/email";
 import { mailReady } from "@/lib/mail";
 import { getAccounts } from "@/lib/queries";
+import { getSharing } from "@/lib/sharing";
 import { getDb, plain } from "@/lib/db";
 import { countNewFeedback } from "@/lib/feedback";
 import { botInviteUrl, discordBotReady, getDiscordLink } from "@/lib/discordPlay";
@@ -33,7 +34,7 @@ export default async function AccountsPage() {
       </div>
       <AccountsView accounts={accounts} manualGames={manualGames} epicAuthUrl={AUTH_CODE_URL} />
       {(discordBotReady() || discordLink) && <DiscordLinkForm link={discordLink} inviteUrl={botInviteUrl()} />}
-      <SettingsForm isPublic={!!user.is_public} />
+      <SettingsForm isPublic={!!user.is_public} {...getSharing(user.id)} />
       {mailReady() && <EmailForm email={getEmail(user.id)} />}
       <Link
         href="/feedback"

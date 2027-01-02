@@ -1,6 +1,7 @@
 import "server-only";
 import { getDb, getMeta, newInviteCode, plain, tx } from "./db";
 import { displayTitle, keyFor } from "./gameNames";
+import { sharedSql } from "./sharing";
 import { HttpError } from "./auth";
 import { hmac } from "./crypto";
 
@@ -207,13 +208,16 @@ const RECORDS = `
   SELECT user_id, title_norm, title, last_seen_at - started_at, last_seen_at - started_at, last_seen_at, 0 FROM discord_sessions
   WHERE last_seen_at - started_at >= ${MIN_SESSION_MS}`;
 
+/** 그룹 사람들에게 숨긴 게임(sharing.ts)은 접속 시간도 보여주지 않는다 */
+const SHARED = sharedSql("r.user_id", "r.title_norm");
+
 /** 한 사람의 게임별 접속 기록, 최장 접속이 긴 순. 뺀 기록은 본인에게만 보여준다 */
 export function getPlayRecords(userId: number, includeHidden: boolean): PlayRecord[] {
   return getDb()
     .prepare(
       `SELECT title_norm, MAX(title) AS title, MAX(longest_ms) AS longest_ms, SUM(total_ms) AS total_ms,
               MAX(last_played_at) AS last_played_at, MAX(hidden) AS hidden
-       FROM (${RECORDS}) WHERE user_id = ? GROUP BY title_norm
+       FROM (${RECORDS}) r WHERE user_id = ?${includeHidden ? "" : ` AND ${SHARED}`} GROUP BY title_norm
        HAVING MAX(hidden) <= ? ORDER BY hidden, longest_ms DESC, title`,
     )
     .all(userId, Number(includeHidden))
@@ -228,7 +232,7 @@ export function getLongestSessions(groupId: number): { id: number; name: string;
       `SELECT u.id, u.display_name AS name, u.avatar_updated_at AS avatar, MAX(r.longest_ms) / 60000 AS minutes, r.title AS game
        FROM (${RECORDS}) r JOIN users u ON u.id = r.user_id AND u.is_public = 1
        JOIN group_members m ON m.user_id = u.id AND m.group_id = ?
-       WHERE r.hidden = 0 GROUP BY u.id HAVING MAX(r.longest_ms) >= ${MIN_SESSION_MS}`,
+       WHERE r.hidden = 0 AND ${SHARED} GROUP BY u.id HAVING MAX(r.longest_ms) >= ${MIN_SESSION_MS}`,
     )
     .all(groupId)
     .map(plain) as { id: number; name: string; avatar: number | null; minutes: number; game: string }[];

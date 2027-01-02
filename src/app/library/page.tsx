@@ -7,7 +7,7 @@ import { getAccounts, getLibrary } from "@/lib/queries";
 
 export default async function LibraryPage() {
   const user = await pageUser();
-  const games = getLibrary(user.id);
+  const games = getLibrary(user.id, false);
   const accounts = getAccounts(user.id);
 
   return (
@@ -22,7 +22,7 @@ export default async function LibraryPage() {
           </Link>
         </div>
       ) : (
-        <LibraryView games={games} />
+        <LibraryView games={games} editable />
       )}
     </div>
   );

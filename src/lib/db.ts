@@ -174,6 +174,14 @@ CREATE TABLE IF NOT EXISTS game_names (
   image_checked_at INTEGER
 );
 
+-- 그룹 사람들에게 숨길지 게임마다 직접 고른 것 (sharing.ts)
+CREATE TABLE IF NOT EXISTS game_sharing (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title_norm TEXT NOT NULL,
+  hidden INTEGER NOT NULL,
+  PRIMARY KEY (user_id, title_norm)
+);
+
 -- 한국어 이름 → 영어 이름 키
 CREATE TABLE IF NOT EXISTS game_aliases (
   alias_norm TEXT PRIMARY KEY,
@@ -200,11 +208,15 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
     avatar_type: "TEXT",
     avatar_updated_at: "INTEGER",
     email: "TEXT", // 비밀번호 찾기용. 인증을 마친 주소만 소문자로 저장
+    show_adult: "INTEGER NOT NULL DEFAULT 0", // 성인 게임을 그룹 사람들에게 보여줄지
   },
   games: {
     // PS Plus 구독으로 받은 게임인지 (PlayStation 만). NULL = 모름 (이 컬럼이 생긴 뒤 아직 동기화하지 않음)
     is_psplus: "INTEGER",
     source_title: "TEXT", // title_norm 을 만든 이름 (영어 이름을 알면 영어). title 은 화면에 보여줄 이름
+  },
+  game_names: {
+    adult: "INTEGER", // Steam 이 성인용(성적인 내용)으로 분류한 게임이면 1. NULL = 모름
   },
   accounts: {
     // 영어 이름을 받기 위한 자동 동기화를 시도한 횟수 (autoSync.ts)
@@ -224,6 +236,7 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
 
 /** 컬럼을 새로 추가한 직후 한 번 실행할 SQL (데이터 이관, 인덱스) */
 const ON_COLUMN_ADDED: Record<string, string> = {
+  "game_names.adult": "UPDATE steam_apps SET checked_at = 0", // 이미 확인한 게임도 성인용인지 다시 묻는다
   "group_members.is_manager": "UPDATE group_members SET is_manager = 1 WHERE can_manage_discord = 1 OR can_kick = 1",
   "users.email": "CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)",
 };

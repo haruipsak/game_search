@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import PasswordInput from "@/components/PasswordInput";
 
-export default function SettingsForm({ isPublic }: { isPublic: boolean }) {
+export default function SettingsForm({ isPublic, showAdult, adultCount }: { isPublic: boolean; showAdult: boolean; adultCount: number }) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -28,6 +28,15 @@ export default function SettingsForm({ isPublic }: { isPublic: boolean }) {
         <input type="checkbox" defaultChecked={isPublic} onChange={(e) => save({ isPublic: e.target.checked })} />
         같은 그룹 사람들에게 내 라이브러리 공개
       </label>
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" defaultChecked={showAdult} onChange={(e) => save({ showAdult: e.target.checked })} />
+          성인 게임도 보여주기 <span className="text-zinc-400">(내 서재에 {adultCount}개)</span>
+        </label>
+        <p className="text-xs break-keep text-zinc-500">
+          꺼 두면 성인 게임은 나에게만 보이고, 그룹 사람들의 화면과 검색, 랭킹에서 빠져요. Steam이 성인용으로 분류한 게임만 자동으로 찾으니, 다른 게임은 내 서재에서 하나씩 숨겨 주세요.
+        </p>
+      </div>
       <form
         className="max-w-sm space-y-2"
         onSubmit={(e) => {

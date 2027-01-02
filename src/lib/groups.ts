@@ -1,4 +1,5 @@
 import "server-only";
+import { sharedSql } from "./sharing";
 import { getDb, newInviteCode, plain, tx } from "./db";
 import { HttpError } from "./auth";
 import { normalizeDiscordInvite, parseTags, type GamerTags } from "./profile";
@@ -126,7 +127,7 @@ export function getMyGroup(userId: number, groupId: number): MyGroup | undefined
   if (!g) return undefined;
   const membersOf = db.prepare(
     `SELECT u.id, u.display_name, u.is_public, u.avatar_updated_at, u.bio, u.gamer_tags, m.is_manager,
-            (SELECT COUNT(DISTINCT g.title_norm) FROM games g WHERE g.user_id = u.id) AS game_count
+            (SELECT COUNT(DISTINCT g.title_norm) FROM games g WHERE g.user_id = u.id AND ${sharedSql("g.user_id", "g.title_norm")}) AS game_count
      FROM group_members m JOIN users u ON u.id = m.user_id
      WHERE m.group_id = ? ORDER BY u.display_name COLLATE NOCASE`,
   );
