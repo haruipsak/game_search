@@ -149,13 +149,14 @@ export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
           <p className="text-sm break-keep text-zinc-400">
             같겜 봇이 Discord의 “○○ 하는 중”을 보고 게임을 켜 둔 시간을 재요. 원하는 사람만 연결하면 되고, 연결하지 않아도 다른 기능은 그대로 쓸 수 있어요.
           </p>
+          <p className="text-sm font-semibold break-keep">아래 1단계와 2단계를 모두 해야 기록돼요.</p>
           <div className={`${box} space-y-2 text-sm`}>
-            <h3 className="font-semibold">1. 봇과 같은 서버에 있기</h3>
-            <p className="break-keep text-zinc-400">Discord는 같은 서버에 있는 사람의 활동만 봇에게 보여줘요. 둘 중 편한 방법을 고르세요.</p>
-            <ul className="list-disc space-y-1 pl-5 break-keep text-zinc-400">
-              <li>같겜 봇이 이미 있는 서버에 들어가기</li>
+            <h3 className="font-semibold">1단계. 봇과 같은 서버에 있기</h3>
+            <p className="break-keep text-zinc-400">Discord는 같은 서버에 있는 사람의 활동만 봇에게 보여줘요. 봇이 있는 서버에 이미 들어가 있으면 2단계로 넘어가세요. 아니면 아래 A와 B 중 하나만 하면 돼요.</p>
+            <ul className="space-y-1 break-keep text-zinc-400">
+              <li><b className="text-zinc-200">A.</b> 같겜 봇이 이미 있는 서버에 들어가기</li>
               <li>
-                내가 관리하는 서버에 봇 넣기. 다른 사람과 같은 서버에 있고 싶지 않으면, 혼자 쓰는 서버를 새로 만들어 넣어도 돼요.{" "}
+                <b className="text-zinc-200">B.</b> 내가 관리하는 서버에 봇 넣기. 다른 사람과 같은 서버에 있고 싶지 않으면, 혼자 쓰는 서버를 새로 만들어 넣어도 돼요.{" "}
                 {inviteUrl && (
                   <a href={inviteUrl} target="_blank" rel="noreferrer" className="text-sky-400 underline">
                     내 서버에 봇 넣기
@@ -165,7 +166,7 @@ export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
             </ul>
           </div>
           <div className={`${box} space-y-2 text-sm`}>
-            <h3 className="font-semibold">2. 내 계정 연결하기</h3>
+            <h3 className="font-semibold">2단계. 내 계정 연결하기</h3>
             <ol className="list-decimal space-y-1 pl-5 break-keep text-zinc-400">
               <li>
                 같겜{" "}
