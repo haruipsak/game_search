@@ -1,4 +1,5 @@
 import "server-only";
+import { sharedSql } from "./sharing";
 import { getDb, plain, tx } from "./db";
 import { HttpError } from "./auth";
 import { firstFrameGif, gifSize, MAX_GIF_BYTES, MAX_GIF_SIDE } from "./gif";
@@ -37,7 +38,8 @@ export function parseTags(json: string | null): GamerTags {
   }
 }
 
-export function getProfile(userId: number): Profile {
+/** shared: 남에게 보여줄 때. 숨긴 게임은 자주 하는 게임에서도 뺀다 */
+export function getProfile(userId: number, shared = false): Profile {
   const db = getDb();
   const u = db.prepare("SELECT bio, gamer_tags, avatar_updated_at FROM users WHERE id = ?").get(userId) as
     | { bio: string | null; gamer_tags: string | null; avatar_updated_at: number | null }
@@ -49,7 +51,7 @@ export function getProfile(userId: number): Profile {
               (SELECT g.title FROM games g WHERE g.user_id = f.user_id AND g.title_norm = f.title_norm LIMIT 1) AS title,
               COALESCE((SELECT n.image_url FROM game_names n WHERE n.title_norm = f.title_norm),
                 (SELECT MAX(g.image_url) FROM games g WHERE g.user_id = f.user_id AND g.title_norm = f.title_norm)) AS image_url
-       FROM user_favorites f WHERE f.user_id = ? ORDER BY f.position`,
+       FROM user_favorites f WHERE f.user_id = ?${shared ? ` AND ${sharedSql("f.user_id", "f.title_norm")}` : ""} ORDER BY f.position`,
     )
     .all(userId)
     .map(plain)

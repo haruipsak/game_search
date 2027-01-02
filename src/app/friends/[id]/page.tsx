@@ -17,7 +17,7 @@ export default async function FriendLibrary({ params }: { params: Promise<{ id: 
   const libraryVisible = !!member.is_public || me;
 
   // 프로필(사진·소개·친구 추가 정보)은 같은 그룹이면 항상 보인다. 라이브러리를 비공개로 했다면 자주 하는 게임도 숨긴다
-  const profile = getProfile(member.id);
+  const profile = getProfile(member.id, true);
   if (!libraryVisible) profile.favorites = [];
 
   return (
@@ -32,7 +32,7 @@ export default async function FriendLibrary({ params }: { params: Promise<{ id: 
       <h1 className="text-2xl font-bold">{member.display_name}의 서재</h1>
       {libraryVisible && <PlayRecords records={getPlayRecords(member.id, false)} />}
       {libraryVisible ? (
-        <LibraryView games={getLibrary(member.id)} emptyText="아직 연결된 게임이 없어요." />
+        <LibraryView games={getLibrary(member.id, true)} emptyText="아직 연결된 게임이 없어요." />
       ) : (
         <p className="py-10 text-center text-zinc-400">라이브러리를 비공개로 해 두었어요.</p>
       )}

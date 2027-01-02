@@ -1,6 +1,7 @@
 import "server-only";
 import { getDb, plain } from "./db";
 import { getLongestSessions } from "./discordPlay";
+import { sharedSql } from "./sharing";
 import { TITLE_KEYS, type TitleKey } from "./titles";
 
 /** 순위표에 보여줄 사람 수. 놀림거리가 되지 않게 아래 순위는 보여주지 않는다 */
@@ -41,7 +42,7 @@ WITH members AS (
          COALESCE(g.playtime_minutes, 0) AS minutes,
          (g.is_gamepass = 0 AND COALESCE(g.is_psplus, 0) = 0) AS owned,
          (COALESCE(g.playtime_minutes, 0) > 0 OR g.last_played_at IS NOT NULL OR (g.platform = 'xbox' AND g.manual = 0)) AS played
-  FROM games g WHERE g.user_id IN (SELECT id FROM members)
+  FROM games g WHERE g.user_id IN (SELECT id FROM members) AND ${sharedSql("g.user_id", "g.title_norm")}
 ), known AS (
   SELECT account_id FROM rows WHERE platform IN ('steam', 'epic', 'psn') GROUP BY account_id HAVING MAX(played) = 1
 ), per_game AS MATERIALIZED (

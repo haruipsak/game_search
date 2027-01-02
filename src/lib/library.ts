@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb, normalizeTitle, tx } from "./db";
 import { hasHangul, learnName } from "./gameNames";
-import { updateGameNames } from "./gameLookup";
+import { checkNewSteamApps, updateGameNames } from "./gameLookup";
 import { decrypt, encrypt } from "./crypto";
 import { PlatformError, type FetchedGame, type Platform } from "./platforms/common";
 import * as steam from "./platforms/steam";
@@ -142,6 +142,10 @@ async function runSync(userId: number, accountId: number, auto: boolean): Promis
     // 일부만 받아온 것일 수 있다. 사용자가 누른 것이 아니면 게임이 크게 줄 때 기존 목록을 그대로 둔다
     if (auto && result.games.length < countSynced(accountId) / 2) {
       throw new PlatformError("자동 동기화에서 게임 목록을 다 받지 못해 기존 목록을 그대로 두었어요. 설정에서 직접 동기화해 주세요.");
+    }
+    if (platform === "steam") {
+      // 확인하지 못해도 동기화는 계속하고, 뒤에서 다시 확인한다
+      await checkNewSteamApps(result.games.map((g) => g.externalId)).catch((e) => console.error("Steam 게임 확인 실패:", (e as Error).message));
     }
     replaceGames(acc, result.games);
     db.prepare("UPDATE accounts SET last_synced_at = ?, last_error = NULL WHERE id = ?").run(Date.now(), accountId);

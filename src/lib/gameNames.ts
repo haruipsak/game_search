@@ -56,6 +56,12 @@ function rekey(from: string, to: string) {
   db.prepare("UPDATE gamepass_catalog SET title_norm = ? WHERE title_norm = ?").run(to, from);
   db.prepare("UPDATE OR IGNORE user_favorites SET title_norm = ? WHERE title_norm = ?").run(to, from);
   db.prepare("DELETE FROM user_favorites WHERE title_norm = ?").run(from);
+  // 어느 쪽에서든 숨겼으면 숨긴 채로 둔다
+  db.prepare(
+    `INSERT INTO game_sharing(user_id, title_norm, hidden) SELECT user_id, ?, hidden FROM game_sharing WHERE title_norm = ?
+     ON CONFLICT(user_id, title_norm) DO UPDATE SET hidden = MAX(hidden, excluded.hidden)`,
+  ).run(to, from);
+  db.prepare("DELETE FROM game_sharing WHERE title_norm = ?").run(from);
   // 접속 시간은 양쪽에 다 있으면 합친다
   db.prepare(
     `INSERT INTO discord_playtime(user_id, title_norm, title, longest_ms, total_ms, last_played_at, hidden)
@@ -67,13 +73,13 @@ function rekey(from: string, to: string) {
   db.prepare("UPDATE OR IGNORE discord_sessions SET title_norm = ? WHERE title_norm = ?").run(to, from);
   db.prepare("DELETE FROM discord_sessions WHERE title_norm = ?").run(from);
   // 사전: 옛 이름으로도 계속 검색되게 검색어를 합친다
-  const old = db.prepare("SELECT search, image_url FROM game_names WHERE title_norm = ?").get(from) as
-    | { search: string; image_url: string | null }
+  const old = db.prepare("SELECT search, image_url, adult FROM game_names WHERE title_norm = ?").get(from) as
+    | { search: string; image_url: string | null; adult: number | null }
     | undefined;
   if (old) {
     db.prepare("INSERT OR IGNORE INTO game_names(title_norm, search) VALUES(?, '')").run(to);
     addSearch(to, old.search.split("\n"));
-    db.prepare("UPDATE game_names SET image_url = COALESCE(image_url, ?) WHERE title_norm = ?").run(old.image_url, to);
+    db.prepare("UPDATE game_names SET image_url = COALESCE(image_url, ?), adult = COALESCE(adult, ?) WHERE title_norm = ?").run(old.image_url, old.adult, to);
     db.prepare("DELETE FROM game_names WHERE title_norm = ?").run(from);
   }
   db.prepare("UPDATE game_aliases SET title_norm = ? WHERE title_norm = ?").run(to, from);

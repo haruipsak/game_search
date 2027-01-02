@@ -168,7 +168,7 @@ export default function GroupView({
               return (
                 <li key={m.id} className="space-y-2 rounded-lg border border-zinc-800 p-3">
                   <Link href={me ? "/library" : `/friends/${m.id}`} className="group flex items-center gap-2.5">
-                    <CrownedAvatar crowned={!!titles[m.id]} userId={m.id} name={m.display_name} updatedAt={m.avatar_updated_at} size={36} />
+                    <CrownedAvatar title={titles[m.id]?.[0]} userId={m.id} name={m.display_name} updatedAt={m.avatar_updated_at} size={36} />
                     <div className="min-w-0">
                       <p className="truncate font-medium group-hover:underline">
                         {m.display_name} {me && <span className="text-xs text-zinc-400">(나)</span>}

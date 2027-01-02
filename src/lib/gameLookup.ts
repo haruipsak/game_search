@@ -17,12 +17,15 @@ const RECHECK_MS = 30 * 86400_000;
 const IMAGE_BATCH = 100;
 const IMAGE_GAP_MS = 1500;
 
-type StoreItem = { id: number; success: number; name?: string; assets?: { asset_url_format?: string; header?: string } };
+/** Steam 내용 표시: 3 성인 전용 성적인 내용, 4 잦은 노출이나 성적인 내용. 1(일부 노출)은 엘든 링 같은 보통 게임에도 흔해서 뺀다 */
+const ADULT_DESCRIPTORS = [3, 4];
 
-async function storeItems(ids: string[], language: string): Promise<Map<string, StoreItem>> {
+type StoreItem = { id: number; success: number; name?: string; content_descriptorids?: number[]; assets?: { asset_url_format?: string; header?: string } };
+
+async function storeItems(ids: string[], language: string, country: string): Promise<Map<string, StoreItem>> {
   const input = {
     ids: ids.map((id) => ({ appid: Number(id) })),
-    context: { language, country_code: "KR" },
+    context: { language, country_code: country },
     data_request: { include_assets: true },
   };
   const r = await fetchJson<{ response: { store_items?: StoreItem[] } }>(
@@ -52,8 +55,15 @@ async function updateSteamApps() {
   for (const part of chunk(ids, 100)) await saveSteamApps(part);
 }
 
+/** 처음 보는 Steam 게임을 저장하기 전에 미리 확인한다. 성인 게임이 잠깐이라도 남에게 보이지 않게 */
+export async function checkNewSteamApps(ids: string[]) {
+  const known = getDb().prepare("SELECT 1 FROM steam_apps WHERE appid = ?");
+  for (const part of chunk(ids.filter((id) => !known.get(id)), 100)) await saveSteamApps(part);
+}
+
 async function saveSteamApps(ids: string[]) {
-  const [ko, en] = await Promise.all([storeItems(ids, "koreana"), storeItems(ids, "english")]);
+  // 한국에서 팔지 않는 게임(성인 게임 등)은 한국 상점에서 정보를 주지 않아 영어 정보는 미국 상점에서 받는다
+  const [ko, en] = await Promise.all([storeItems(ids, "koreana", "KR"), storeItems(ids, "english", "US")]);
   tx(() => {
     const db = getDb();
     for (const id of ids) {
@@ -69,6 +79,15 @@ async function saveSteamApps(ids: string[]) {
       if (titleEn) {
         const { key, title } = learnName({ title: titleEn, titleEn, titleKo, koRank: KO_OFFICIAL, image });
         if (key) {
+          const adult = Number([ko.get(id), en.get(id)].some((i) => i?.content_descriptorids?.some((d) => ADULT_DESCRIPTORS.includes(d))));
+          db.prepare("UPDATE game_names SET adult = ? WHERE title_norm = ?").run(adult, key);
+          // 묶는 키가 바뀌어도 직접 숨긴 것은 그대로 따라간다
+          db.prepare(
+            `INSERT INTO game_sharing(user_id, title_norm, hidden)
+               SELECT s.user_id, ?, MAX(s.hidden) FROM game_sharing s JOIN games g ON g.user_id = s.user_id AND g.title_norm = s.title_norm
+               WHERE g.platform = 'steam' AND g.manual = 0 AND g.external_id = ? AND g.title_norm <> ? GROUP BY s.user_id
+             ON CONFLICT(user_id, title_norm) DO UPDATE SET hidden = MAX(hidden, excluded.hidden)`,
+          ).run(key, id, key);
           // 가로형이고 주소를 확인한 Steam 그림을 다른 플랫폼 그림보다 우선한다
           if (image) db.prepare("UPDATE game_names SET image_url = ? WHERE title_norm = ?").run(image, key);
           db.prepare("UPDATE games SET title_norm = ?, title = ?, source_title = ? WHERE platform = 'steam' AND manual = 0 AND external_id = ?").run(key, title, titleEn, id);

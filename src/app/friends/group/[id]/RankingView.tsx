@@ -1,7 +1,7 @@
 import Link from "next/link";
 import GameImage from "@/components/GameImage";
 import { formatHours } from "@/components/platforms";
-import { CrownedAvatar, TitleBadge } from "@/components/Titles";
+import { Crown, CrownedAvatar, TitleBadge } from "@/components/Titles";
 import { discordBotReady } from "@/lib/discordPlay";
 import { MIN_PEOPLE, type GroupRanking } from "@/lib/ranking";
 import { TITLES, TITLE_KEYS, type TitleKey } from "@/lib/titles";
@@ -29,7 +29,10 @@ export default function RankingView({ ranking, userId }: { ranking: GroupRanking
         {TITLE_KEYS.filter((key) => key !== "power" || showPower).map((key) => (
           <section key={key} className="space-y-3 rounded-xl border border-zinc-800 p-4">
             <div>
-              <h2 className="text-lg font-semibold">{TITLES[key].name}</h2>
+              <h2 className="flex h-8 items-center gap-2 text-lg font-semibold">
+                <Crown title={key} size={24} />
+                {TITLES[key].name}
+              </h2>
               <p className="text-xs text-zinc-400">{TITLES[key].desc}</p>
             </div>
             {ranking.boards[key].length === 0 ? (
@@ -37,9 +40,9 @@ export default function RankingView({ ranking, userId }: { ranking: GroupRanking
             ) : (
               <ol className="space-y-3">
                 {ranking.boards[key].map((p) => (
-                  <li key={p.id} className={`flex items-center gap-3 ${p.rank === 1 ? "pt-3" : ""}`}>
+                  <li key={p.id} className={`flex items-center gap-3 ${p.rank === 1 ? "pt-5" : ""}`}>
                     <span className="w-4 shrink-0 text-center text-sm text-zinc-400">{p.rank}</span>
-                    <CrownedAvatar crowned={p.rank === 1} userId={p.id} name={p.name} updatedAt={p.avatar} size={p.rank === 1 ? 44 : 32} />
+                    <CrownedAvatar title={p.rank === 1 ? key : undefined} userId={p.id} name={p.name} updatedAt={p.avatar} size={p.rank === 1 ? 44 : 32} />
                     <span className="min-w-0 flex-1">
                       <Link href={p.id === userId ? "/library" : `/friends/${p.id}`} className="block truncate text-sm font-medium hover:underline">
                         {p.name} {p.id === userId && <span className="text-xs text-zinc-400">(나)</span>}
@@ -91,7 +94,7 @@ export default function RankingView({ ranking, userId }: { ranking: GroupRanking
       </section>
 
       <ul className="list-disc space-y-1 pl-5 text-xs text-zinc-500">
-        <li>재미로 보는 순위예요. 라이브러리를 비공개로 한 사람은 빠져요.</li>
+        <li>재미로 보는 순위예요. 라이브러리를 비공개로 한 사람과 숨긴 게임은 빠져요.</li>
         <li>같은 수면 플레이 시간이 긴 사람이, 플레이 시간이 같으면 게임이 많은 사람이 위로 가요.</li>
         <li>부자왕과 수집왕은 Game Pass와 PS Plus 게임을 빼고 세요. PlayStation은 다시 동기화해야 PS Plus 게임이 빠져요.</li>
         <li>안 한 게임은 Steam, Epic, PlayStation에서만 알 수 있어요. 플레이 기록이 하나도 없는 계정은 세지 않아요.</li>

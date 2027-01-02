@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import { Crown } from "@/components/Titles";
 import { getCurrentUser } from "@/lib/auth";
 import { botInviteUrl, discordBotReady } from "@/lib/discordPlay";
 import { listMyGroups } from "@/lib/groups";
@@ -46,6 +47,7 @@ export default async function GuidePage() {
   ];
   const questions = [
     { q: "내 게임은 누가 볼 수 있나요?", a: "같은 그룹 사람만 볼 수 있어요. 설정에서 라이브러리 공개를 끄면 게임 목록과 플레이 기록은 나만 보고, 검색과 랭킹에서도 빠져요. 프로필은 같은 그룹 사람에게 계속 보여요." },
+    { q: "보여주기 싫은 게임을 숨길 수 있나요?", a: "네. 내 서재에서 게임 그림의 눈 모양을 누르면 나만 볼 수 있어요. 성인 게임은 처음부터 숨겨져 있고, 설정에서 보여주도록 바꿀 수 있어요. 숨긴 게임은 그룹 사람들의 화면과 검색, 랭킹에서 빠져요." },
     { q: "새로 산 게임이 안 보여요.", a: "설정에서 그 플랫폼을 동기화하면 나와요. 오류가 떠 있으면 안내대로 다시 연결해 주세요. PlayStation은 약 두 달마다 다시 연결해야 해요." },
     { q: "Steam 게임이 하나도 안 나와요.", a: "Steam 프로필의 공개 설정에서 ‘내 프로필’과 ‘게임 세부 정보’를 모두 공개로 바꾼 뒤 다시 동기화해 주세요." },
     { q: "Xbox나 PlayStation에서 일부 게임이 빠졌어요.", a: "이 플랫폼들은 주로 플레이한 기록이 있는 게임을 알려줘요. 사 두고 한 번도 켜지 않은 게임은 나오지 않을 수 있어요." },
@@ -169,12 +171,15 @@ export default async function GuidePage() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">👑 그룹 랭킹 칭호</h2>
-        <p className="text-sm text-zinc-400">그룹마다 1위에게 왕관과 칭호를 줘요.</p>
+        <p className="text-sm text-zinc-400">그룹마다 1위에게 칭호를 주고, 프로필 사진에 칭호마다 다른 왕관을 씌워요.</p>
         <dl className={`${box} space-y-2 text-sm`}>
           {TITLE_KEYS.filter((k) => k !== "power" || discord).map((k) => (
-            <div key={k} className="flex gap-3">
-              <dt className="w-24 shrink-0 font-medium text-amber-300">{TITLES[k].name}</dt>
-              <dd className="text-zinc-400">{TITLES[k].desc}</dd>
+            <div key={k} className="flex items-center gap-3">
+              <dt className="flex w-32 shrink-0 items-center gap-2 font-medium">
+                <Crown title={k} size={24} />
+                {TITLES[k].name}
+              </dt>
+              <dd className="break-keep text-zinc-400">{TITLES[k].desc}</dd>
             </div>
           ))}
         </dl>
