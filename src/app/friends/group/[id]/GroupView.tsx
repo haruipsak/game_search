@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { MyGroup } from "@/lib/groups";
 import type { TitleKey } from "@/lib/titles";
 import Avatar from "@/components/Avatar";
-import { CrownedAvatar, TitleBadge } from "@/components/Titles";
+import { CrownedAvatar, TitleBadge, crownSpace } from "@/components/Titles";
 import GamerTags from "@/components/GamerTags";
 import { copyText } from "@/lib/clipboard";
 
@@ -166,8 +166,8 @@ export default function GroupView({
               const visible = !!m.is_public || me;
               // 카드 안에 복사 버튼이 있어서 카드 전체가 아니라 이름 줄만 링크로 둔다
               return (
-                <li key={m.id} className="space-y-2 rounded-lg border border-zinc-800 p-3">
-                  <Link href={me ? "/library" : `/friends/${m.id}`} className="group flex items-end gap-2.5">
+                <li key={m.id} className="space-y-2 rounded-lg border border-zinc-800 p-3" style={{ marginTop: crownSpace(titles[m.id] ?? [], 36) || undefined }}>
+                  <Link href={me ? "/library" : `/friends/${m.id}`} className="group flex items-center gap-2.5">
                     <CrownedAvatar titles={titles[m.id] ?? []} userId={m.id} name={m.display_name} updatedAt={m.avatar_updated_at} size={36} />
                     <div className="min-w-0">
                       <p className="truncate font-medium group-hover:underline">

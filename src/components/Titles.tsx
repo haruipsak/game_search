@@ -112,35 +112,54 @@ export function TitleBadge({ title, group }: { title: TitleKey; group?: string }
 const HEIGHT: Record<TitleKey, number> = { rich: 30 / 32, collector: 41 / 37, crazy: 30 / 32, power: 41 / 32 };
 /** 위 왕관이 아래 왕관의 뿔에 걸쳐 앉는 정도. 아래 왕관도 무엇인지 알아볼 만큼만 겹친다 */
 const STACK_OVERLAP = 0.2;
+/** 대충 얹은 것처럼 삐뚤빼뚤하게: 아래부터 기울기(도)와 옆으로 밀린 정도(사진 크기에 대한 비율) */
+const WOBBLE = [
+  { tilt: -8, shift: 0 },
+  { tilt: 13, shift: 0.11 },
+  { tilt: -15, shift: -0.08 },
+  { tilt: 11, shift: 0.09 },
+];
+
+/** 쌓을 왕관들의 자리. extra 는 왕관이 하나일 때보다 더 솟은 높이(px) */
+function stackCrowns(titles: TitleKey[], size: number) {
+  // 여러 그룹에서 받은 같은 칭호는 한 번만
+  const keys = TITLE_KEYS.filter((k) => titles.includes(k));
+  const crowns: { title: TitleKey; width: number; bottom: number; tilt: number; shift: number }[] = [];
+  let bottom = size * 0.82;
+  let extra = 0;
+  for (const [i, title] of keys.entries()) {
+    const width = size * (title === "collector" ? 0.68 : 0.6) * 0.95 ** i;
+    const height = width * HEIGHT[title] * (1 - STACK_OVERLAP);
+    crowns.push({ title, width, bottom, tilt: WOBBLE[i].tilt, shift: WOBBLE[i].shift * size });
+    bottom += height;
+    if (i > 0) extra += height;
+  }
+  return { crowns, extra: Math.round(extra) };
+}
+
+/** 쌓은 왕관이 칸 위로 삐져나가도 위의 글자를 가리지 않게, 칸 바깥에 비워 둘 높이(px) */
+export const crownSpace = (titles: TitleKey[], size: number) => stackCrowns(titles, size).extra;
 
 /** 랭킹 1위면 그 칭호의 왕관을 씌운 프로필 사진. 칭호가 여러 개면 TITLE_KEYS 순서대로 아래부터 쌓는다 */
 export function CrownedAvatar({ titles, ...props }: { titles: TitleKey[] } & React.ComponentProps<typeof Avatar>) {
-  const size = props.size ?? 32;
-  // 여러 그룹에서 받은 같은 칭호는 한 번만
-  const keys = TITLE_KEYS.filter((k) => titles.includes(k));
-  if (keys.length === 0) return <Avatar {...props} />;
-  let bottom = size * 0.8;
-  const crowns: { title: TitleKey; width: number; bottom: number; tilt: number }[] = [];
-  for (const [i, title] of keys.entries()) {
-    // 위로 갈수록 조금씩 작고, 번갈아 기울어 아슬아슬하게 쌓은 것처럼 보인다
-    const width = size * (title === "collector" ? 0.83 : 0.72) * 0.92 ** i;
-    crowns.push({ title, width, bottom, tilt: i % 2 ? 5 : -6 });
-    bottom += width * HEIGHT[title] * (1 - STACK_OVERLAP);
-  }
-  const first = crowns[0];
-  // 두 번째 왕관부터는 위의 글자와 겹치지 않게 자리를 비워 둔다
-  const extra = keys.length > 1 ? bottom - first.bottom - first.width * HEIGHT[first.title] * (1 - STACK_OVERLAP) : 0;
+  const { crowns } = stackCrowns(titles, props.size ?? 32);
+  if (crowns.length === 0) return <Avatar {...props} />;
   return (
     <span
       role="img"
-      aria-label={`${keys.map((k) => TITLES[k].name).join(", ")} 왕관`}
-      className={`relative inline-flex shrink-0 rounded-full ring-2 ${RINGS[first.title]}`}
-      style={{ marginTop: extra }}
+      aria-label={`${crowns.map((c) => TITLES[c.title].name).join(", ")} 왕관`}
+      className={`relative inline-flex shrink-0 rounded-full ring-2 ${RINGS[crowns[0].title]}`}
     >
       <Avatar {...props} />
       {crowns
         .map((c) => (
-          <Crown key={c.title} title={c.title} size={c.width} className="absolute left-1/2 drop-shadow" style={{ bottom: c.bottom, transform: `translateX(-50%) rotate(${c.tilt}deg)` }} />
+          <Crown
+            key={c.title}
+            title={c.title}
+            size={c.width}
+            className="absolute left-1/2 drop-shadow"
+            style={{ bottom: c.bottom, transform: `translateX(calc(-50% + ${c.shift}px)) rotate(${c.tilt}deg)` }}
+          />
         ))
         .reverse()}
     </span>
