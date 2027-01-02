@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { DiscordLink } from "@/lib/discordPlay";
 
 /** Discord 계정을 연결해 게임 접속 시간을 기록하는 설정 */
-export default function DiscordLinkForm({ link }: { link: DiscordLink | null }) {
+export default function DiscordLinkForm({ link, inviteUrl }: { link: DiscordLink | null; inviteUrl: string | null }) {
   const router = useRouter();
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,6 +70,18 @@ export default function DiscordLinkForm({ link }: { link: DiscordLink | null }) 
         <button type="button" disabled={busy} onClick={() => call({ action: "code" })} className={`${btn} bg-white text-black`}>
           연결 코드 받기
         </button>
+      )}
+      {!link && inviteUrl && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-zinc-300">같겜 봇이 있는 서버에 들어가 있지 않나요?</summary>
+          <div className="mt-2 space-y-2 text-zinc-400">
+            <p>내가 관리하는 서버에 봇을 직접 넣어도 돼요. Discord에서 혼자 쓰는 서버를 새로 만들어 넣어도 똑같이 기록돼요.</p>
+            <a href={inviteUrl} target="_blank" rel="noreferrer" className="inline-block text-sky-400 underline">
+              내 서버에 봇 넣기
+            </a>
+            <p className="text-xs text-zinc-500">봇은 대화를 읽지 않고, 연결한 사람의 게임 활동만 저장해요. 기록하는 동안에는 봇과 같은 서버에 있어야 해요.</p>
+          </div>
+        </details>
       )}
       {error && (
         <p role="status" className="text-sm text-red-400">

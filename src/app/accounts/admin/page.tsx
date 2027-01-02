@@ -3,7 +3,7 @@ import { pageAdmin, getAdminOverview } from "@/lib/admin";
 import Avatar from "@/components/Avatar";
 import { PlatformBadge, PLATFORM_ORDER } from "@/components/platforms";
 import { getMeta } from "@/lib/db";
-import { discordBotReady } from "@/lib/discordPlay";
+import { botInviteUrl, discordBotReady } from "@/lib/discordPlay";
 import { getAllFeedback } from "@/lib/feedback";
 import { FEEDBACK_KINDS } from "@/lib/feedbackKinds";
 import { DeleteGroupButton, DeleteUserButton, FeedbackActions, OwnerSelect } from "./AdminActions";
@@ -21,7 +21,7 @@ export default async function AdminPage() {
   const { users, groups, maxUsers } = getAdminOverview();
   const feedback = getAllFeedback();
   const botError = getMeta("discord_bot_error");
-  const botAppId = getMeta("discord_app_id");
+  const botInvite = botInviteUrl();
   const newFeedback = feedback.filter((f) => !f.done).length;
   const noGroup = users.filter((u) => u.groups.length === 0);
   const ownedBy = (id: number) => groups.filter((g) => g.owner?.id === id).map((g) => g.name);
@@ -60,9 +60,9 @@ export default async function AdminPage() {
           ) : (
             <p className="text-zinc-400">{botError === null ? "접속하는 중이에요." : "정상으로 접속했어요."}</p>
           )}
-          {botAppId && (
+          {botInvite && (
             <a
-              href={`https://discord.com/oauth2/authorize?client_id=${botAppId}&scope=bot+applications.commands&permissions=0`}
+              href={botInvite}
               target="_blank"
               rel="noreferrer"
               className="inline-block text-sky-400 hover:underline"
