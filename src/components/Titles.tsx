@@ -1,4 +1,4 @@
-import { TITLES, type TitleKey } from "@/lib/titles";
+import { TITLES, TITLE_KEYS, type TitleKey } from "@/lib/titles";
 import Avatar from "./Avatar";
 
 const COLORS: Record<TitleKey, string> = {
@@ -83,10 +83,10 @@ const CROWNS: Record<TitleKey, React.ReactNode> = {
 /** 다른 왕관보다 크게 그린 것 (송전탑은 높고, 주머니는 넓다) */
 const VIEW_BOX: Partial<Record<TitleKey, string>> = { power: "0 -11 32 41", collector: "-2.5 -10 37 41" };
 
-/** 칭호의 왕관 그림. 칭호 이름이 옆에 같이 있을 때는 읽어 주지 않아도 되게 label 을 비운다 */
-export function Crown({ title, size, label, className, style }: { title: TitleKey; size: number; label?: string; className?: string; style?: React.CSSProperties }) {
+/** 칭호의 왕관 그림 */
+export function Crown({ title, size, className, style }: { title: TitleKey; size: number; className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox={VIEW_BOX[title] ?? "0 0 32 30"} width={size} className={`shrink-0 ${className ?? ""}`} style={style} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+    <svg viewBox={VIEW_BOX[title] ?? "0 0 32 30"} width={size} className={`shrink-0 ${className ?? ""}`} style={style} aria-hidden>
       {CROWNS[title]}
     </svg>
   );
@@ -108,20 +108,41 @@ export function TitleBadge({ title, group }: { title: TitleKey; group?: string }
   );
 }
 
-/** 랭킹 1위면 그 칭호의 왕관을 씌운 프로필 사진. 칭호가 여러 개면 첫 번째 것을 쓴다 (나머지는 배지에 나온다) */
-export function CrownedAvatar({ title, ...props }: { title: TitleKey | undefined } & React.ComponentProps<typeof Avatar>) {
+/** 왕관 너비에 대한 높이의 비율 (VIEW_BOX 와 맞출 것) */
+const HEIGHT: Record<TitleKey, number> = { rich: 30 / 32, collector: 41 / 37, crazy: 30 / 32, power: 41 / 32 };
+/** 위 왕관이 아래 왕관의 뿔에 걸쳐 앉는 정도. 아래 왕관도 무엇인지 알아볼 만큼만 겹친다 */
+const STACK_OVERLAP = 0.2;
+
+/** 랭킹 1위면 그 칭호의 왕관을 씌운 프로필 사진. 칭호가 여러 개면 TITLE_KEYS 순서대로 아래부터 쌓는다 */
+export function CrownedAvatar({ titles, ...props }: { titles: TitleKey[] } & React.ComponentProps<typeof Avatar>) {
   const size = props.size ?? 32;
-  if (!title) return <Avatar {...props} />;
+  // 여러 그룹에서 받은 같은 칭호는 한 번만
+  const keys = TITLE_KEYS.filter((k) => titles.includes(k));
+  if (keys.length === 0) return <Avatar {...props} />;
+  let bottom = size * 0.8;
+  const crowns: { title: TitleKey; width: number; bottom: number; tilt: number }[] = [];
+  for (const [i, title] of keys.entries()) {
+    // 위로 갈수록 조금씩 작고, 번갈아 기울어 아슬아슬하게 쌓은 것처럼 보인다
+    const width = size * (title === "collector" ? 0.83 : 0.72) * 0.92 ** i;
+    crowns.push({ title, width, bottom, tilt: i % 2 ? 5 : -6 });
+    bottom += width * HEIGHT[title] * (1 - STACK_OVERLAP);
+  }
+  const first = crowns[0];
+  // 두 번째 왕관부터는 위의 글자와 겹치지 않게 자리를 비워 둔다
+  const extra = keys.length > 1 ? bottom - first.bottom - first.width * HEIGHT[first.title] * (1 - STACK_OVERLAP) : 0;
   return (
-    <span className={`relative inline-flex shrink-0 rounded-full ring-2 ${RINGS[title]}`}>
+    <span
+      role="img"
+      aria-label={`${keys.map((k) => TITLES[k].name).join(", ")} 왕관`}
+      className={`relative inline-flex shrink-0 rounded-full ring-2 ${RINGS[first.title]}`}
+      style={{ marginTop: extra }}
+    >
       <Avatar {...props} />
-      <Crown
-        title={title}
-        size={size * (title === "collector" ? 0.83 : 0.72)}
-        label={`${TITLES[title].name} 왕관`}
-        className="absolute left-1/2 -translate-x-1/2 -rotate-6 drop-shadow"
-        style={{ bottom: "80%" }}
-      />
+      {crowns
+        .map((c) => (
+          <Crown key={c.title} title={c.title} size={c.width} className="absolute left-1/2 drop-shadow" style={{ bottom: c.bottom, transform: `translateX(-50%) rotate(${c.tilt}deg)` }} />
+        ))
+        .reverse()}
     </span>
   );
 }

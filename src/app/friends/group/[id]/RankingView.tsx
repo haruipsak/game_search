@@ -42,7 +42,7 @@ export default function RankingView({ ranking, userId }: { ranking: GroupRanking
                 {ranking.boards[key].map((p) => (
                   <li key={p.id} className={`flex items-center gap-3 ${p.rank === 1 ? "pt-5" : ""}`}>
                     <span className="w-4 shrink-0 text-center text-sm text-zinc-400">{p.rank}</span>
-                    <CrownedAvatar title={p.rank === 1 ? key : undefined} userId={p.id} name={p.name} updatedAt={p.avatar} size={p.rank === 1 ? 44 : 32} />
+                    <CrownedAvatar titles={p.rank === 1 ? [key] : []} userId={p.id} name={p.name} updatedAt={p.avatar} size={p.rank === 1 ? 44 : 32} />
                     <span className="min-w-0 flex-1">
                       <Link href={p.id === userId ? "/library" : `/friends/${p.id}`} className="block truncate text-sm font-medium hover:underline">
                         {p.name} {p.id === userId && <span className="text-xs text-zinc-400">(나)</span>}

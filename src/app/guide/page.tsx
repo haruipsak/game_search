@@ -198,7 +198,7 @@ export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">👑 그룹 랭킹 칭호</h2>
-        <p className="text-sm text-zinc-400">그룹마다 1위에게 칭호를 주고, 프로필 사진에 칭호마다 다른 왕관을 씌워요. 홈에서는 모든 그룹을 합친 전체 순위에도 참여할 수 있어요.</p>
+        <p className="text-sm text-zinc-400">그룹마다 1위에게 칭호를 주고, 프로필 사진에 칭호마다 다른 왕관을 씌워요. 칭호가 여러 개면 왕관을 쌓아 올려요. 홈에서는 모든 그룹을 합친 전체 순위에도 참여할 수 있어요.</p>
         <dl className={`${box} space-y-2 text-sm`}>
           {TITLE_KEYS.filter((k) => k !== "power" || discord).map((k) => (
             <div key={k} className="flex items-center gap-3">

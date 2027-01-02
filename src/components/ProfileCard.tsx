@@ -25,7 +25,7 @@ export default function ProfileCard({
   return (
     <section className="space-y-3 rounded-xl border border-zinc-800 p-4">
       <div className="flex items-start gap-3">
-        <CrownedAvatar title={titles[0]?.title} userId={userId} name={name} updatedAt={profile.avatar_updated_at} size={56} />
+        <CrownedAvatar titles={titles.map((t) => t.title)} userId={userId} name={name} updatedAt={profile.avatar_updated_at} size={56} />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-2">
             <h2 className="truncate text-lg font-semibold">{name}</h2>
