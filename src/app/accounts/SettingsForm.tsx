@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import PasswordInput from "@/components/PasswordInput";
 
-export default function SettingsForm({ isPublic, showAdult, adultCount }: { isPublic: boolean; showAdult: boolean; adultCount: number }) {
+type Props = { isPublic: boolean; showAdult: boolean; adultCount: number; siteRanking: boolean };
+
+export default function SettingsForm({ isPublic, showAdult, adultCount, siteRanking }: Props) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -35,6 +37,15 @@ export default function SettingsForm({ isPublic, showAdult, adultCount }: { isPu
         </label>
         <p className="text-xs break-keep text-zinc-500">
           꺼 두면 성인 게임은 나에게만 보이고, 그룹 사람들의 화면과 검색, 랭킹에서 빠져요. Steam이 성인용으로 분류한 게임만 자동으로 찾으니, 다른 게임은 내 서재에서 하나씩 숨겨 주세요.
+        </p>
+      </div>
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" defaultChecked={siteRanking} onChange={(e) => save({ siteRanking: e.target.checked })} />
+          홈의 전체 순위에 참여하기
+        </label>
+        <p className="text-xs break-keep text-zinc-500">
+          켜면 다른 그룹 사람도 순위에서 내 표시 이름과 게임 수, 플레이 시간을 볼 수 있어요. 프로필과 게임 목록은 보이지 않아요. 라이브러리를 공개했을 때만 참여돼요.
         </p>
       </div>
       <form

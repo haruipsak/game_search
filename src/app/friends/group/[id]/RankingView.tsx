@@ -7,7 +7,7 @@ import { MIN_PEOPLE, type GroupRanking } from "@/lib/ranking";
 import { TITLES, TITLE_KEYS, type TitleKey } from "@/lib/titles";
 
 const games = (n: number) => `${n.toLocaleString("ko-KR")}개`;
-const VALUE: Record<TitleKey, (n: number) => string> = {
+export const VALUE: Record<TitleKey, (n: number) => string> = {
   rich: games,
   collector: games,
   crazy: formatHours,

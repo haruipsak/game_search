@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb, getMeta, newInviteCode, plain, tx } from "./db";
 import { displayTitle, keyFor } from "./gameNames";
-import { sharedSql } from "./sharing";
+import { rankedUsers, sharedSql } from "./sharing";
 import { HttpError } from "./auth";
 import { hmac } from "./crypto";
 
@@ -224,16 +224,16 @@ export function getPlayRecords(userId: number, includeHidden: boolean): PlayReco
     .map(plain) as PlayRecord[];
 }
 
-/** 라이브러리를 공개한 그룹원별 최장 접속(분)과 그 게임 */
-export function getLongestSessions(groupId: number): { id: number; name: string; avatar: number | null; minutes: number; game: string }[] {
+/** 순위에 들어가는 사람별 최장 접속(분)과 그 게임. groupId 가 null 이면 전체 순위 */
+export function getLongestSessions(groupId: number | null): { id: number; name: string; avatar: number | null; minutes: number; game: string }[] {
+  const users = rankedUsers(groupId);
   return getDb()
     .prepare(
       // SQLite 는 MAX() 를 하나만 쓰면 나머지 컬럼(title)을 그 최댓값이 있는 줄에서 가져온다
       `SELECT u.id, u.display_name AS name, u.avatar_updated_at AS avatar, MAX(r.longest_ms) / 60000 AS minutes, r.title AS game
-       FROM (${RECORDS}) r JOIN users u ON u.id = r.user_id AND u.is_public = 1
-       JOIN group_members m ON m.user_id = u.id AND m.group_id = ?
+       FROM (${RECORDS}) r JOIN users u ON u.id = r.user_id AND u.id IN (${users.sql})
        WHERE r.hidden = 0 AND ${SHARED} GROUP BY u.id HAVING MAX(r.longest_ms) >= ${MIN_SESSION_MS}`,
     )
-    .all(groupId)
+    .all(...users.args)
     .map(plain) as { id: number; name: string; avatar: number | null; minutes: number; game: string }[];
 }

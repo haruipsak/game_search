@@ -5,6 +5,7 @@ import { listMyGroups } from "@/lib/groups";
 import { mailReady } from "@/lib/mail";
 import { pageUser } from "@/lib/page";
 import { getHomeSummary } from "@/lib/queries";
+import SiteRanking from "./SiteRanking";
 
 const card = "space-y-3 rounded-xl border border-zinc-800 p-4";
 
@@ -46,6 +47,8 @@ export default async function Home() {
           <span className="text-zinc-400" aria-hidden>→</span>
         </Link>
       )}
+
+      <SiteRanking userId={user.id} isPublic={!!user.is_public} />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <section className={card}>

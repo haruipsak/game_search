@@ -209,6 +209,7 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
     avatar_updated_at: "INTEGER",
     email: "TEXT", // 비밀번호 찾기용. 인증을 마친 주소만 소문자로 저장
     show_adult: "INTEGER NOT NULL DEFAULT 0", // 성인 게임을 그룹 사람들에게 보여줄지
+    site_ranking: "INTEGER NOT NULL DEFAULT 0", // 홈의 전체 순위에 참여할지 (다른 그룹 사람에게도 표시 이름이 보이므로 직접 켠 사람만)
   },
   games: {
     // PS Plus 구독으로 받은 게임인지 (PlayStation 만). NULL = 모름 (이 컬럼이 생긴 뒤 아직 동기화하지 않음)

@@ -18,6 +18,13 @@ export function hiddenSql(userId: string, titleNorm: string): string {
 /** 남에게 게임을 보여주는 모든 조회에 붙이는 조건 */
 export const sharedSql = (userId: string, titleNorm: string) => `${hiddenSql(userId, titleNorm)} = 0`;
 
+/** 순위를 매길 사람들의 user id 를 고르는 SQL 과 인자. groupId 가 null 이면 전체 순위에 참여한 사람들 */
+export function rankedUsers(groupId: number | null): { sql: string; args: number[] } {
+  return groupId === null
+    ? { sql: "SELECT id FROM users WHERE is_public = 1 AND site_ranking = 1", args: [] }
+    : { sql: "SELECT u.id FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND u.is_public = 1", args: [groupId] };
+}
+
 export function setGameHidden(userId: number, titleNorm: string, hidden: boolean) {
   const db = getDb();
   if (!db.prepare("SELECT 1 FROM games WHERE user_id = ? AND title_norm = ? LIMIT 1").get(userId, titleNorm)) {
@@ -30,11 +37,14 @@ export function setGameHidden(userId: number, titleNorm: string, hidden: boolean
 }
 
 /** 설정 화면용 */
-export function getSharing(userId: number): { showAdult: boolean; adultCount: number } {
+export function getSharing(userId: number): { showAdult: boolean; adultCount: number; siteRanking: boolean } {
   const db = getDb();
-  const { show_adult } = db.prepare("SELECT show_adult FROM users WHERE id = ?").get(userId) as { show_adult: number };
+  const { show_adult, site_ranking } = db.prepare("SELECT show_adult, site_ranking FROM users WHERE id = ?").get(userId) as {
+    show_adult: number;
+    site_ranking: number;
+  };
   const { c } = db
     .prepare("SELECT COUNT(DISTINCT g.title_norm) AS c FROM games g JOIN game_names n ON n.title_norm = g.title_norm WHERE g.user_id = ? AND n.adult = 1")
     .get(userId) as { c: number };
-  return { showAdult: !!show_adult, adultCount: c };
+  return { showAdult: !!show_adult, adultCount: c, siteRanking: !!site_ranking };
 }
