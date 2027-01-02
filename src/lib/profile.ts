@@ -47,8 +47,8 @@ export function getProfile(userId: number): Profile {
     .prepare(
       `SELECT f.title_norm,
               (SELECT g.title FROM games g WHERE g.user_id = f.user_id AND g.title_norm = f.title_norm LIMIT 1) AS title,
-              (SELECT g.image_url FROM games g WHERE g.user_id = f.user_id AND g.title_norm = f.title_norm
-                 ORDER BY g.image_url IS NULL LIMIT 1) AS image_url
+              COALESCE((SELECT n.image_url FROM game_names n WHERE n.title_norm = f.title_norm),
+                (SELECT MAX(g.image_url) FROM games g WHERE g.user_id = f.user_id AND g.title_norm = f.title_norm)) AS image_url
        FROM user_favorites f WHERE f.user_id = ? ORDER BY f.position`,
     )
     .all(userId)

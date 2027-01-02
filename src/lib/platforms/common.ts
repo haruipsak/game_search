@@ -10,6 +10,8 @@ export function isPlatform(p: string): p is Platform {
 export type FetchedGame = {
   externalId: string;
   title: string;
+  /** 영어 이름. 같은 게임을 묶는 기준이 된다. 모르면 비워 둔다 */
+  titleEn?: string;
   imageUrl?: string | null;
   playtimeMinutes?: number | null;
   lastPlayedAt?: number | null; // epoch ms

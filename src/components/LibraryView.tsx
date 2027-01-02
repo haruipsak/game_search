@@ -1,6 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { squash } from "@/lib/searchText";
+import GameImage from "./GameImage";
+import GameSearchInput, { suggestFrom } from "./GameSearchInput";
 import { formatPlaytime, PLATFORM_INFO, PLATFORM_ORDER, PlatformBadge } from "./platforms";
 
 export type LibraryGame = {
@@ -14,11 +17,15 @@ export type LibraryGame = {
   is_gamepass: number;
   manual: number;
   in_gamepass: number;
+  title_en: string | null;
+  names: string;
 };
 
 type Merged = {
   key: string;
   title: string;
+  sub: string | null;
+  names: string;
   image: string | null;
   platforms: string[];
   playtime: number;
@@ -42,7 +49,7 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
     for (const g of games) {
       let m = map.get(g.title_norm);
       if (!m) {
-        m = { key: g.title_norm, title: g.title, image: null, platforms: [], playtime: 0, lastPlayed: 0, gamepass: false, entries: [] };
+        m = { key: g.title_norm, title: g.title, sub: g.title_en !== g.title ? g.title_en : null, names: g.names, image: null, platforms: [], playtime: 0, lastPlayed: 0, gamepass: false, entries: [] };
         map.set(g.title_norm, m);
       }
       m.entries.push(g);
@@ -57,10 +64,10 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
   }, [games]);
 
   const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = squash(q);
     const out = merged.filter(
       (m) =>
-        (!needle || m.title.toLowerCase().includes(needle)) &&
+        (!needle || m.names.includes(needle)) &&
         (platforms.length === 0 || m.platforms.some((p) => platforms.includes(p))) &&
         (!gpOnly || m.gamepass),
     );
@@ -83,11 +90,13 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <GameSearchInput
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={setQ}
+          suggest={(v) => suggestFrom(merged, v)}
+          onPick={(s) => setQ(s.title)}
           placeholder="게임 이름 검색"
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 sm:w-64"
+          className="w-full sm:w-64"
         />
         {available.map((p) => (
           <button
@@ -127,12 +136,7 @@ export default function LibraryView({ games, emptyText }: { games: LibraryGame[]
         {list.map((m) => (
           <li key={m.key} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
             <div className="flex aspect-[16/9] items-center justify-center bg-zinc-800">
-              {m.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={m.image} alt="" loading="lazy" className="h-full w-full object-cover" />
-              ) : (
-                <span className="px-2 text-center text-xs text-zinc-500">{m.title}</span>
-              )}
+              <GameImage src={m.image} title={m.title} />
             </div>
             <div className="space-y-1 p-2">
               <p className="line-clamp-2 text-sm font-medium leading-tight" title={m.title}>

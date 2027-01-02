@@ -162,6 +162,33 @@ CREATE TABLE IF NOT EXISTS discord_sessions (
   last_seen_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, title_norm)
 );
+
+-- 게임 이름 사전 (gameNames.ts). title_norm 은 영어 이름으로 만든 키, search 는 검색용 이름들을 줄바꿈으로 이은 것
+CREATE TABLE IF NOT EXISTS game_names (
+  title_norm TEXT PRIMARY KEY,
+  title_en TEXT,
+  title_ko TEXT,
+  ko_rank INTEGER,
+  image_url TEXT,
+  search TEXT NOT NULL,
+  image_checked_at INTEGER
+);
+
+-- 한국어 이름 → 영어 이름 키
+CREATE TABLE IF NOT EXISTS game_aliases (
+  alias_norm TEXT PRIMARY KEY,
+  title_norm TEXT NOT NULL
+);
+
+-- Steam 상점에서 받은 이름과 그림
+CREATE TABLE IF NOT EXISTS steam_apps (
+  appid TEXT PRIMARY KEY,
+  title_en TEXT,
+  title_ko TEXT,
+  image_url TEXT,
+  checked_at INTEGER NOT NULL,
+  wiki_checked_at INTEGER
+);
 `;
 
 /** 기존 DB 에 나중에 추가된 컬럼 (테이블 → 컬럼 → 타입) */
@@ -177,6 +204,7 @@ const ADDED_COLUMNS: Record<string, Record<string, string>> = {
   games: {
     // PS Plus 구독으로 받은 게임인지 (PlayStation 만). NULL = 모름 (이 컬럼이 생긴 뒤 아직 동기화하지 않음)
     is_psplus: "INTEGER",
+    source_title: "TEXT", // title_norm 을 만든 이름 (영어 이름을 알면 영어). title 은 화면에 보여줄 이름
   },
   share_groups: {
     discord_invite: "TEXT", // 그룹의 Discord 서버 초대 링크 (https://discord.gg/xxxx)
@@ -328,8 +356,11 @@ export function normalizeTitle(title: string): string {
     .replace(/[™®©℠]/g, "") // NFKC 이전에 제거 (™ → "TM" 변환 방지)
     .normalize("NFKC")
     .toLowerCase()
+    .replace(/\b(ps4|ps5)\s*&\s*(ps4|ps5)\b/g, " ")
+    .replace(/(?<=[\p{L}\p{N}])\s*&\s*(?=[\p{L}\p{N}])/gu, " and ")
     // 플랫폼 표기 제거: "for Windows 10", "Windows용", "+ Launcher", "(PS4 & PS5)", "Standard Edition" 등
     .replace(/(windows|pc)\s*용/g, " ")
+    .replace(/\(game preview\)|\(게임 프리뷰\)|(스탠다드|스탠더드|표준)\s*에디션|\b(windows(\s*10)?|pc)\s+edition\b|\bwindows\s*10\b/g, " ")
     .replace(/\bfor\s+(windows(\s*10)?|pc)\b|\+\s*launcher\b|\bstandard\s+edition\b/g, " ")
     .replace(/\b(pc|ps4|ps5|windows|xbox series x\|s|xbox series x|xbox one)\b/g, " ")
     .replace(/[^\p{L}\p{N}]+/gu, "")

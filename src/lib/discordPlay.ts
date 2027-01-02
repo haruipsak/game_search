@@ -1,5 +1,6 @@
 import "server-only";
-import { getDb, newInviteCode, normalizeTitle, plain, tx } from "./db";
+import { getDb, newInviteCode, plain, tx } from "./db";
+import { displayTitle, keyFor } from "./gameNames";
 import { HttpError } from "./auth";
 import { hmac } from "./crypto";
 
@@ -158,8 +159,9 @@ export function trackPlaying(discordId: string, games: PlayingGame[], snapshot =
     const open = new Map(sessionsOf(link.user_id).map((s) => [s.title_norm, s]));
     const hidden = db.prepare("SELECT 1 FROM discord_playtime WHERE user_id = ? AND title_norm = ? AND hidden = 1");
     for (const g of games) {
-      const title = g.name.trim().slice(0, 128);
-      const norm = normalizeTitle(title);
+      const name = g.name.trim().slice(0, 128);
+      const norm = keyFor(name);
+      const title = displayTitle(norm, name);
       if (!norm || hidden.get(link.user_id, norm)) continue;
       const start = snapshot && g.start && g.start > 0 && g.start <= now ? g.start : undefined;
       const s = open.get(norm);

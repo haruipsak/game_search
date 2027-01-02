@@ -2,8 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import GameImage from "@/components/GameImage";
+import GameSearchInput, { suggestFrom } from "@/components/GameSearchInput";
+import { squash } from "@/lib/searchText";
 
-type Item = { product_id: string; title: string; title_norm: string; image_url: string | null; on_pc: number; on_console: number };
+type Item = { product_id: string; title: string; title_norm: string; image_url: string | null; on_pc: number; on_console: number; title_en: string | null; names: string };
 type Filter = "all" | "pc" | "console" | "played";
 
 export default function GamePassView({
@@ -20,11 +23,15 @@ export default function GamePassView({
   const [filter, setFilter] = useState<Filter>("all");
   const [busy, setBusy] = useState(false);
 
+  const searchable = useMemo(
+    () => items.map((i) => ({ key: i.product_id, title: i.title, sub: i.title_en !== i.title ? i.title_en : null, image: i.image_url, names: i.names })),
+    [items],
+  );
   const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = squash(q);
     return items.filter(
       (i) =>
-        (!needle || i.title.toLowerCase().includes(needle)) &&
+        (!needle || i.names.includes(needle)) &&
         (filter === "all" ||
           (filter === "pc" && i.on_pc) ||
           (filter === "console" && i.on_console) ||
@@ -42,11 +49,13 @@ export default function GamePassView({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <GameSearchInput
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={setQ}
+          suggest={(v) => suggestFrom(searchable, v)}
+          onPick={(s) => setQ(s.title)}
           placeholder="게임 이름 검색"
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 sm:w-64"
+          className="w-full sm:w-64"
         />
         {FILTERS.map(([f, label]) => (
           <button
@@ -81,10 +90,7 @@ export default function GamePassView({
           <li key={i.product_id} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
             <a href={`https://www.xbox.com/ko-KR/games/store/_/${i.product_id}`} target="_blank" rel="noreferrer">
               <div className="aspect-[2/3] bg-zinc-800">
-                {i.image_url && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={i.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
-                )}
+                <GameImage src={i.image_url} title={i.title} />
               </div>
               <div className="space-y-0.5 p-2">
                 <p className="line-clamp-2 text-xs font-medium leading-tight">{i.title}</p>

@@ -1,5 +1,7 @@
 import "server-only";
 import { getDb, normalizeTitle, tx } from "./db";
+import { hasHangul, learnName } from "./gameNames";
+import { updateGameNames } from "./gameLookup";
 import { decrypt, encrypt } from "./crypto";
 import { PlatformError, type FetchedGame, type Platform } from "./platforms/common";
 import * as steam from "./platforms/steam";
@@ -123,6 +125,8 @@ export async function syncAccount(userId: number, accountId: number): Promise<{ 
     if (result.credentials) {
       db.prepare("UPDATE accounts SET credentials_enc = ? WHERE id = ?").run(encrypt(result.credentials), accountId);
     }
+    // 새 게임의 한국어 이름과 그림은 뒤에서 찾아 채운다
+    void updateGameNames();
     return { count: result.games.length };
   } catch (e) {
     const msg = e instanceof PlatformError ? e.message : `동기화 실패: ${(e as Error).message}`;
@@ -137,20 +141,27 @@ function replaceGames(acc: AccountRow, games: FetchedGame[]) {
     const db = getDb();
     db.prepare("DELETE FROM games WHERE account_id = ? AND manual = 0").run(acc.id);
     const ins = db.prepare(
-      `INSERT INTO games(user_id, account_id, platform, external_id, title, title_norm, image_url, playtime_minutes, last_played_at, is_gamepass, is_psplus, manual)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+      `INSERT INTO games(user_id, account_id, platform, external_id, title, title_norm, source_title, image_url, playtime_minutes, last_played_at, is_gamepass, is_psplus, manual)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
        ON CONFLICT(account_id, external_id) DO NOTHING`,
     );
+    const steamApp = db.prepare("SELECT title_en, image_url FROM steam_apps WHERE appid = ?");
     for (const g of games) {
       if (!g.title) continue;
+      const app = acc.platform === "steam" ? (steamApp.get(g.externalId) as { title_en: string | null; image_url: string | null } | undefined) : undefined;
+      const titleEn = app?.title_en ?? g.titleEn;
+      const imageUrl = (app?.image_url ?? g.imageUrl)?.replace(/^http:\/\//i, "https://") ?? null;
+      // Steam 은 그림 주소를 확인하기 전이라 사전에는 넣지 않는다
+      const name = learnName({ title: g.title, titleEn, image: acc.platform === "steam" ? app?.image_url : imageUrl });
       ins.run(
         acc.user_id,
         acc.id,
         acc.platform,
         g.externalId,
-        g.title,
-        normalizeTitle(g.title),
-        g.imageUrl ?? null,
+        name.title,
+        name.key,
+        titleEn && !hasHangul(titleEn) ? titleEn : g.title,
+        imageUrl,
         g.playtimeMinutes ?? null,
         g.lastPlayedAt ?? null,
         g.isGamepass ? 1 : 0,
@@ -171,17 +182,19 @@ export function addManualGames(userId: number, platform: Platform, titles: strin
   let added = 0;
   tx(() => {
     const ins = db.prepare(
-      `INSERT INTO games(user_id, account_id, platform, external_id, title, title_norm, image_url, manual)
-       VALUES(?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT(account_id, external_id) DO NOTHING`,
+      `INSERT INTO games(user_id, account_id, platform, external_id, title, title_norm, source_title, image_url, manual)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT(account_id, external_id) DO NOTHING`,
     );
     for (const raw of titles) {
       const title = raw.trim();
       if (!title || title.length > 200) continue;
       const norm = normalizeTitle(title);
       if (!norm) continue;
-      added += Number(ins.run(userId, accountId, platform, `manual:${norm}`, title, norm, imageUrl || null).changes);
+      const name = learnName({ title });
+      added += Number(ins.run(userId, accountId, platform, `manual:${norm}`, name.title, name.key, title, imageUrl || null).changes);
     }
   });
+  if (added) void updateGameNames();
   return { added };
 }
 

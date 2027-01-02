@@ -1,3 +1,4 @@
+import GameImage from "./GameImage";
 import Link from "next/link";
 import type { Profile } from "@/lib/profile";
 import type { EarnedTitle } from "@/lib/ranking";
@@ -57,12 +58,7 @@ export default function ProfileCard({
             {profile.favorites.map((f) => (
               <li key={f.title_norm} className="overflow-hidden rounded-md border border-zinc-800 bg-zinc-900">
                 <div className="flex aspect-[16/9] items-center justify-center bg-zinc-800">
-                  {f.image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={f.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
-                  ) : (
-                    <span className="px-1 text-center text-[10px] text-zinc-500">{f.title}</span>
-                  )}
+                  <GameImage src={f.image_url} title={f.title} />
                 </div>
                 <p className="truncate px-1.5 py-1 text-xs" title={f.title}>
                   {f.title}

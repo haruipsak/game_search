@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Avatar from "@/components/Avatar";
+import GameImage from "@/components/GameImage";
 import { formatPlaytime, PLATFORM_INFO, PLATFORM_ORDER, PlatformBadge } from "@/components/platforms";
 import type { GroupLibrary } from "@/lib/queries";
 
@@ -101,12 +102,7 @@ export default function GroupLibraryView({ library, viewerId }: { library: Group
           return (
             <li key={g.title_norm} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
               <div className="flex aspect-[16/9] items-center justify-center bg-zinc-800">
-                {g.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={g.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
-                ) : (
-                  <span className="px-2 text-center text-xs text-zinc-500">{g.title}</span>
-                )}
+                <GameImage src={g.image_url} title={g.title} />
               </div>
               <div className="space-y-1.5 p-2">
                 <p className="line-clamp-2 text-sm font-medium leading-tight" title={g.title}>

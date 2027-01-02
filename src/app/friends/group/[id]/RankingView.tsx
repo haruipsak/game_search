@@ -1,4 +1,5 @@
 import Link from "next/link";
+import GameImage from "@/components/GameImage";
 import { formatHours } from "@/components/platforms";
 import { CrownedAvatar, TitleBadge } from "@/components/Titles";
 import { discordBotReady } from "@/lib/discordPlay";
@@ -68,10 +69,7 @@ export default function RankingView({ ranking, userId }: { ranking: GroupRanking
               <li key={g.title_norm} className="flex items-center gap-3 p-3">
                 <span className="w-5 shrink-0 text-center text-sm text-zinc-400">{i + 1}</span>
                 <span className="flex h-9 w-16 shrink-0 overflow-hidden rounded bg-zinc-800">
-                  {g.image_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={g.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
-                  )}
+                  <GameImage src={g.image_url} title={g.title} small />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium" title={g.title}>

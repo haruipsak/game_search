@@ -105,9 +105,12 @@ function getTopGames(groupId: number): RankedGame[] {
     `SELECT MAX(g.image_url) AS url FROM games g JOIN group_members m ON m.user_id = g.user_id AND m.group_id = ?
      JOIN users u ON u.id = g.user_id AND u.is_public = 1 WHERE g.title_norm = ?`,
   );
+  const nameImage = getDb().prepare("SELECT image_url FROM game_names WHERE title_norm = ?");
   return rows.map(({ top_minutes, name, ...g }) => ({
     ...g,
-    image_url: (imageOf.get(groupId, g.title_norm) as { url: string | null }).url,
+    image_url:
+      (nameImage.get(g.title_norm) as { image_url: string | null } | undefined)?.image_url ??
+      (imageOf.get(groupId, g.title_norm) as { url: string | null }).url,
     top: top_minutes > 0 ? { name, minutes: top_minutes } : null,
   }));
 }
