@@ -12,8 +12,10 @@ import { TITLE_KEYS, TITLES } from "@/lib/titles";
 export const metadata: Metadata = { title: "이용 가이드 · 같겜" };
 
 /** 이용 가이드. 가입 전인 친구에게도 보여줄 수 있게 로그인 없이 열린다. 기능이 바뀌면 여기도 같이 고칠 것 */
-export default async function GuidePage() {
+export default async function GuidePage({ searchParams }: PageProps<"/guide">) {
   const user = await getCurrentUser();
+  // 가입하고 바로 온 사람에게만 환영 인사와 다음 할 일을 보여준다
+  const welcome = !!user && (await searchParams).welcome === "1";
   const discord = discordBotReady();
   // 봇을 아무나 넣지 않게 회원에게만 보여준다
   const inviteUrl = user && botInviteUrl();
@@ -70,6 +72,23 @@ export default async function GuidePage() {
           <p className="text-sm text-zinc-400">여러 플랫폼에 흩어진 게임을 모아, 친구와 같이 할 게임을 찾는 곳이에요.</p>
         </div>
       </div>
+
+      {welcome && (
+        <section className="space-y-3 rounded-xl border border-violet-700 bg-violet-950/40 p-4">
+          <div>
+            <h2 className="text-lg font-semibold">{user.display_name}님, 가입을 환영해요!</h2>
+            <p className="text-sm break-keep text-zinc-300">이제 쓰는 플랫폼을 연결하면 내 게임을 불러와요. 아래에서 할 수 있는 것을 먼저 둘러봐도 좋아요.</p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-sm font-medium">
+            <Link href="/accounts" className="rounded-lg bg-white px-4 py-2 text-black">
+              플랫폼 연결하기
+            </Link>
+            <Link href="/" className="rounded-lg border border-zinc-600 px-4 py-2 hover:border-zinc-400">
+              홈으로 가기
+            </Link>
+          </div>
+        </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">시작하기</h2>

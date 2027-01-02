@@ -29,7 +29,8 @@ export default function LoginPage() {
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setError(data.error ?? "오류가 발생했습니다.");
-    router.push("/");
+    // 처음 가입한 사람에게는 가이드를 먼저 보여준다
+    router.push(mode === "register" ? "/guide?welcome=1" : "/");
     router.refresh();
   }
 
