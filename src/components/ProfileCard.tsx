@@ -2,7 +2,7 @@ import GameImage from "./GameImage";
 import Link from "next/link";
 import type { Profile } from "@/lib/profile";
 import type { EarnedTitle } from "@/lib/ranking";
-import { CrownedAvatar, TitleBadge } from "./Titles";
+import { CrownedAvatar, TitleBadge, crownSpace } from "./Titles";
 import GamerTags from "./GamerTags";
 
 /** 서재 위에 보이는 프로필: 사진, 이름, 한 줄 소개, 친구 추가 정보, 자주 하는 게임 */
@@ -22,10 +22,12 @@ export default function ProfileCard({
 }) {
   const empty = !profile.bio && Object.keys(profile.gamer_tags).length === 0 && profile.favorites.length === 0;
 
+  const crowns = titles.map((t) => t.title);
+
   return (
-    <section className="space-y-3 rounded-xl border border-zinc-800 p-4">
+    <section className="space-y-3 rounded-xl border border-zinc-800 p-4" style={{ marginTop: crownSpace(crowns, 56) || undefined }}>
       <div className="flex items-start gap-3">
-        <CrownedAvatar title={titles[0]?.title} userId={userId} name={name} updatedAt={profile.avatar_updated_at} size={56} />
+        <CrownedAvatar titles={crowns} userId={userId} name={name} updatedAt={profile.avatar_updated_at} size={56} />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-2">
             <h2 className="truncate text-lg font-semibold">{name}</h2>

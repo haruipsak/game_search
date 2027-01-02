@@ -38,7 +38,7 @@ export default function SiteRanking({ userId, isPublic }: { userId: number; isPu
                     <li key={p.rank} className={`flex items-center gap-2 ${p.rank === 1 ? "pt-5" : ""}`}>
                       <span className="w-3 shrink-0 text-center text-xs text-zinc-400">{p.rank}</span>
                       <span className="flex w-9 shrink-0 justify-center">
-                        <CrownedAvatar title={p.rank === 1 ? key : undefined} userId={p.id} name={p.name} updatedAt={p.avatar} size={p.rank === 1 ? 36 : 28} />
+                        <CrownedAvatar titles={p.rank === 1 ? [key] : []} userId={p.id} name={p.name} updatedAt={p.avatar} size={p.rank === 1 ? 36 : 28} />
                       </span>
                       <span className="min-w-0 flex-1">
                         {p.known ? (
