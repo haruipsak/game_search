@@ -39,12 +39,19 @@ const CROWNS: Record<TitleKey, React.ReactNode> = {
       <path d="M10.5 9h11M2 11.5h9M21 11.5h9" fill="none" strokeWidth=".8" />
     </g>
   ),
-  // 미친왕: 활활 타오르는 왕관
+  // 미친왕: 짝짝이 눈이 빙글빙글 돌고 혀를 내민, 뿔이 제멋대로인 왕관
   crazy: (
-    <g stroke="#881337" strokeWidth="1.2" strokeLinejoin="round">
-      <path d="M4 26C1 20 1 15 4 9c1 3 2 4 4 5 0-5 3-10 9-13-1 5 2 7 4 11 2-1 3-3 3-6 5 6 7 13 4 20Z" fill="#f43f5e" />
-      <path d="M9 26c-1-5 1-7 3-10 1 2 2 2 3 2 0-3 1-5 3-7 0 5 6 7 5 15Z" fill="#fbbf24" stroke="none" />
-      <path d="M4 25h24v4H4Z" fill="#be123c" />
+    <g stroke="#881337" strokeWidth="1.2" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M4 27 1 11l6 3L9 2l6 8 7-9 1 11 8-6-3 21Z" fill="#f43f5e" />
+      <circle cx="9" cy="2.5" r="1.9" fill="#a3e635" />
+      <circle cx="22" cy="2" r="1.9" fill="#fde047" />
+      <circle cx="30" cy="6.5" r="1.6" fill="#67e8f9" />
+      <circle cx="10.5" cy="16.5" r="5.2" fill="#fff" />
+      <circle cx="21.8" cy="17" r="3.8" fill="#fff" />
+      <path d="M10.5 16.5c.8-1.2 2.2-.2 1.8 1.2-.6 1.9-3.6 1.6-4-.6-.4-2.6 2.4-4.2 4.6-3" fill="none" stroke="#18181b" strokeWidth="1.3" />
+      <circle cx="23" cy="15.8" r="1.5" fill="#18181b" stroke="none" />
+      <path d="M8 24.5q8 3 16-1" fill="none" stroke="#4c0519" strokeWidth="1.8" />
+      <path d="M15.5 25.4v2.1a2.9 2.3 0 0 0 5.8-.3v-2.4Z" fill="#f9a8d4" strokeWidth="1" />
     </g>
   ),
   // 한전 이벤트 왕: 파란 왕관 위에 솟은 송전탑. 작은 크기에서 뭉개지지 않게 철골은 꼭 필요한 선만 그린다
