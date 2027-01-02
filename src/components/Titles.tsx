@@ -28,15 +28,22 @@ const CROWNS: Record<TitleKey, React.ReactNode> = {
       <circle cx="16" cy="20" r="2.4" fill="#f43f5e" stroke="none" />
     </g>
   ),
-  // 수집왕: 보석을 잔뜩 모아 붙인 보라 왕관
+  // 수집왕: 보라 왕관 양옆 아래에 게임팩이 삐져나온 불룩한 주머니
   collector: (
-    <g stroke="#4c1d95" strokeWidth="1.2" strokeLinejoin="round">
-      <path d="M4 26V16h24v10Z" fill="#8b5cf6" />
-      <path d="M4 25h24v4H4Z" fill="#6d28d9" />
-      <path d="M6.5 6 11 11.5 6.5 18 2 11.5Z" fill="#67e8f9" />
-      <path d="M25.5 6 30 11.5 25.5 18 21 11.5Z" fill="#86efac" />
-      <path d="M16 1.5 21.5 9 16 18 10.5 9Z" fill="#f9a8d4" />
-      <path d="M10.5 9h11M2 11.5h9M21 11.5h9" fill="none" strokeWidth=".8" />
+    <g strokeWidth="1.2" strokeLinejoin="round" strokeLinecap="round">
+      <g stroke="#3b0764">
+        <path d="M6 11 3.5-4l7 5L16-9l5.5 10 7-5L26 11Z" fill="#a78bfa" />
+        <path d="M6 10h20v5H6Z" fill="#7c3aed" />
+        <path d="M16-1l3 4.5-3 4.5-3-4.5Z" fill="#67e8f9" />
+      </g>
+      <g stroke="#451a03">
+        <path d="M1 8h6.5v10H1Z" fill="#4ade80" transform="rotate(-16 4 13)" />
+        <path d="M24.5 8H31v10h-6.5Z" fill="#f87171" transform="rotate(16 28 13)" />
+        <path d="M3 17h9c.5 2 3.5 4 3.5 8 0 3-2 5-5 5h-7c-3 0-5-2-5-5 0-4 4-6 4.5-8Z" fill="#f59e0b" />
+        <path d="M20 17h9c.5 2 4.5 4 4.5 8 0 3-2 5-5 5h-7c-3 0-5-2-5-5 0-4 3-6 3.5-8Z" fill="#f59e0b" />
+        <path d="M3 17h9M20 17h9" strokeWidth="2.4" />
+        <path d="M4.5 24.5h5M7 22v5M22.5 24.5h5M25 22v5" fill="none" strokeWidth="2" />
+      </g>
     </g>
   ),
   // 미친왕: 짝짝이 눈이 빙글빙글 돌고 혀를 내민, 뿔이 제멋대로인 왕관
@@ -73,10 +80,13 @@ const CROWNS: Record<TitleKey, React.ReactNode> = {
   ),
 };
 
-/** 칭호의 왕관 그림. 송전탑은 다른 왕관보다 높다. 칭호 이름이 옆에 같이 있을 때는 읽어 주지 않아도 되게 label 을 비운다 */
+/** 다른 왕관보다 크게 그린 것 (송전탑은 높고, 주머니는 넓다) */
+const VIEW_BOX: Partial<Record<TitleKey, string>> = { power: "0 -11 32 41", collector: "-2.5 -10 37 41" };
+
+/** 칭호의 왕관 그림. 칭호 이름이 옆에 같이 있을 때는 읽어 주지 않아도 되게 label 을 비운다 */
 export function Crown({ title, size, label, className, style }: { title: TitleKey; size: number; label?: string; className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox={title === "power" ? "0 -11 32 41" : "0 0 32 30"} width={size} className={`shrink-0 ${className ?? ""}`} style={style} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+    <svg viewBox={VIEW_BOX[title] ?? "0 0 32 30"} width={size} className={`shrink-0 ${className ?? ""}`} style={style} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
       {CROWNS[title]}
     </svg>
   );
@@ -89,7 +99,7 @@ export function TitleBadge({ title, group }: { title: TitleKey; group?: string }
       title={TITLES[title].desc}
       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${COLORS[title]}`}
     >
-      <Crown title={title} size={13} />
+      <Crown title={title} size={title === "collector" ? 16 : 13} />
       <span>
         {group && <span className="font-normal opacity-80">{group} </span>}
         {TITLES[title].name}
@@ -107,7 +117,7 @@ export function CrownedAvatar({ title, ...props }: { title: TitleKey | undefined
       <Avatar {...props} />
       <Crown
         title={title}
-        size={size * 0.72}
+        size={size * (title === "collector" ? 0.83 : 0.72)}
         label={`${TITLES[title].name} 왕관`}
         className="absolute left-1/2 -translate-x-1/2 -rotate-6 drop-shadow"
         style={{ bottom: "80%" }}
